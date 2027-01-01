@@ -27,7 +27,7 @@ public sealed class CreatureSkeletonsTests
     private static Session BuildSession(UniqueNumberAllocator? crawlerNumbers = null)
     {
         var map = new Map(new MapBounds(-Neighborhoods.SizeTiles, 0, 2 * Neighborhoods.SizeTiles, Rows, 3));
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers ?? new UniqueNumberAllocator(1, 1, 24));
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers ?? new UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var world = result.World;
         var ecs = result.EcsContext;
         var resolver = result.Internals.ProcessingTierResolver;
@@ -35,7 +35,7 @@ public sealed class CreatureSkeletonsTests
         resolver.SetWindowCenter(0, 0);
 
         var playerEntityId = FloorBuilder.ReservePlayerEntity(ecs);
-        FloorBuilder.PopulateFloor(world, ecs, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), result.Internals.Factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, result.Internals.Floor!);
         FloorBuilder.CreatePlayer(world, ecs, sessionSeed: 1, result.Internals.Factory, result.Catalogs.Definitions, result.Views.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas), resolver);
         world.PlayerEntityId = playerEntityId;
         result.Internals.MovedEntities.ClearFrame();

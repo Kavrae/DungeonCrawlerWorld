@@ -36,23 +36,11 @@ public sealed class AuraEvictionWalkTests
             map.UnloadNeighborhood(cellX, 0);
         }
 
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24));
-        var world = result.World;
-        var ecs = result.EcsContext;
-        var resolver = result.Internals.ProcessingTierResolver;
-        resolver.SetReferencePosition(FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas));
-        resolver.SetWindowCenter(0, 0);
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
+        result.Internals.ProcessingTierResolver.SetWindowCenter(0, 0);
+        NewGameStart.Run(result, compactsHeap: false);
 
-        var records = new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber);
-        var factory = result.Internals.Factory;
-        var playerEntityId = FloorBuilder.ReservePlayerEntity(ecs);
-        FloorBuilder.PopulateFloor(world, ecs, records, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        FloorBuilder.CreatePlayer(world, ecs, sessionSeed: 1, factory, result.Catalogs.Definitions, result.Views.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas), resolver);
-        world.PlayerEntityId = playerEntityId;
-
-        var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, resolver, records, builder, result.Internals.Skeletons);
-        return new Session(result, streamer, playerEntityId);
+        return new Session(result, result.Internals.Floor!.Streamer, result.World.PlayerEntityId);
     }
 
     private static void RunFrame(Session session)
@@ -60,7 +48,6 @@ public sealed class AuraEvictionWalkTests
         var systems = session.Result.EcsContext.SystemManager;
         var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
         var frame = systems.Clock.CurrentFrame + 1;
-        session.Streamer.Update(default, 0);
         systems.Update(new EngineTime(frameDuration * frame, frameDuration, false, frame));
     }
 
@@ -162,7 +149,7 @@ public sealed class AuraEvictionWalkTests
         var exposures = components.GetMultiPool<AuraExposureComponent>();
         Assert.IsTrue(sources.EntityIds.ToArray().All(ecs.EntityManager.EntityExists), "No source is left on a destroyed entity.");
         Assert.IsTrue(exposures.EntityIds.ToArray().All(ecs.EntityManager.EntityExists), "No exposure is left on a destroyed entity.");
-        Assert.AreEqual(ecs.EntityManager.LivingEntityCount, session.Result.Internals.ProcessingTierResolver.Membership.Count, "Every living entity is indexed exactly once.");
+        Assert.AreEqual(Enumerable.Range(0, transforms.Capacity).Count(transforms.Has), session.Result.Internals.ProcessingTierResolver.Membership.Count, "Every entity with a position is indexed exactly once.");
 
         Assert.AreEqual(powerAtProbeBefore - borderShrinePowerAtProbe, liveField.GetTotalPowerAt(probeAcrossTheBorder, healingAuraId), "The border shrine's reach into the loaded neighbor went with it.");
 

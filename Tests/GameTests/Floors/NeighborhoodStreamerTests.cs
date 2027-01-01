@@ -33,19 +33,16 @@ public sealed class NeighborhoodStreamerTests
     {
         var map = new Map(new MapBounds(0, 0, 2 * Neighborhoods.SizeTiles, Rows, 3));
         var crawlerNumbers = new UniqueNumberAllocator(1, 1, 24);
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers);
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers, floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)) { StreamingBudgetPerFrame = budgetPerFrame });
         var world = result.World;
         var ecs = result.EcsContext;
         result.Internals.ProcessingTierResolver.SetReferencePosition(Reference);
 
-        var records = new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber);
         var factory = result.Internals.Factory;
-        FloorBuilder.PopulateFloor(world, ecs, records, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, result.Internals.Floor!);
         result.Internals.MovedEntities.ClearFrame();
 
-        var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, result.Internals.ProcessingTierResolver, records, builder, result.Internals.Skeletons) { BudgetPerFrame = budgetPerFrame };
-        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, result.Internals.Skeletons, factory, result.Catalogs.ItemCatalog);
+        return new Session(world, ecs, result.Internals.ProcessingTierResolver, result.Internals.Floor!.Streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, result.Internals.Skeletons, factory, result.Catalogs.ItemCatalog);
     }
 
     /// <summary>Pumps the streamer until it has nothing left to do, returning how many entities each frame created or destroyed.</summary>
@@ -283,21 +280,18 @@ public sealed class NeighborhoodStreamerTests
         }
 
         var crawlerNumbers = new UniqueNumberAllocator(1, 1, 24);
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers);
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers, floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var world = result.World;
         var ecs = result.EcsContext;
         result.Internals.ProcessingTierResolver.SetReferencePosition(Reference);
         result.Internals.ProcessingTierResolver.SetWindowCenter(0, 0);
 
-        var records = new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber);
         var skeletons = result.Internals.Skeletons;
         var factory = result.Internals.Factory;
-        FloorBuilder.PopulateFloor(world, ecs, records, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, result.Internals.Floor!);
         result.Internals.MovedEntities.ClearFrame();
 
-        var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, result.Internals.ProcessingTierResolver, records, builder, skeletons);
-        return new Session(world, ecs, result.Internals.ProcessingTierResolver, streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, skeletons, factory, result.Catalogs.ItemCatalog);
+        return new Session(world, ecs, result.Internals.ProcessingTierResolver, result.Internals.Floor!.Streamer, result.Internals.MovedEntities, result.Catalogs.Definitions, skeletons, factory, result.Catalogs.ItemCatalog);
     }
 
     /// <summary>Moves the player a neighborhood along and shifts the window there, the way ProcessingTierSystem does.</summary>

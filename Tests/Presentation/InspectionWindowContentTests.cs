@@ -54,7 +54,7 @@ public sealed class InspectionWindowContentTests
 
     private static Harness Inspect(InspectionMode mode, Guid blueprintId)
     {
-        var session = GameBootstrapper.Build(ValidatedMods.None, new Map(new Vector3Int(20, 20, 3)), TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 100, initialComponentCapacity: 50);
+        var session = TestAdminTools.BuildSession();
         session.Internals.ProcessingTierResolver.SetReferencePosition(Tile);
         var entityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(blueprintId), Tile));
 
@@ -68,7 +68,7 @@ public sealed class InspectionWindowContentTests
         var mapViewState = new MapViewState { SelectedMapNodePosition = new Point(Tile.X, Tile.Y), InspectedEntityId = entityId, InspectionMode = mode };
         var content = new InspectionWindowContent(session.World, session.Views.MapView, mapViewState, session.EcsContext.ComponentManager, session.EcsContext.EntityManager, pool,
             session.Catalogs.Definitions, session.Catalogs.ItemCatalog, session.Internals.SpawnRecordRebuilder, session.Internals.Skeletons, session.Views.AuraView, session.Views.SightView,
-            session.Views.ActionSourceNaming, session.Views.NpcDecisions, session.Views.ComponentInspection, TestAdminTools.Create(session).ComponentPropertyEdits);
+            session.Views.ActionSourceNaming, session.Views.NpcDecisions, session.Views.ComponentInspection, new Game.Admin.AdminTools(session).ComponentPropertyEdits);
         var window = pool.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },

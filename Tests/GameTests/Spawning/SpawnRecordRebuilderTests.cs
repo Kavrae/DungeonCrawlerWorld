@@ -27,8 +27,8 @@ public sealed class SpawnRecordRebuilderTests
 
     private sealed record Creature(List<string> Components, List<string> Stacks, List<string> Modifiers);
 
-    private static GameSession Bootstrap(Map map, UniqueNumberAllocator? crawlerNumbers = null) =>
-        GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers);
+    private static GameSession Bootstrap(Map map, UniqueNumberAllocator? crawlerNumbers = null, SessionFloor? floor = null) =>
+        GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: crawlerNumbers, floor: floor);
 
     private static Creature Read(ComponentManager componentManager, int entityId, params Type[] excluded)
     {
@@ -222,10 +222,10 @@ public sealed class SpawnRecordRebuilderTests
     public void PopulatedCreatures_RebuildFromTheirSpawnRecords()
     {
         var mathUtility = new MathUtility(new SeededRandom((ulong)3));
-        var result = Bootstrap(new Map(new Vector3Int(60, 60, 3)), new UniqueNumberAllocator(1, 1, 24));
+        var result = Bootstrap(new Map(new Vector3Int(60, 60, 3)), new UniqueNumberAllocator(1, 1, 24), new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var world = result.World;
         var ecs = result.EcsContext;
-        FloorBuilder.PopulateFloor(world, ecs, new NeighborhoodRecords(worldSeed: 3, floorNumber: FloorBuilder.FirstFloorNumber), result.Internals.Factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, result.Internals.Floor!);
 
         var spawnRecords = ecs.ComponentManager.GetDirectPool<SpawnRecordComponent>();
         var checkedCount = 0;

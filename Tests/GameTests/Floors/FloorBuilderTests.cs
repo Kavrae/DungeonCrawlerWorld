@@ -20,7 +20,7 @@ namespace Tests.GameTests.Floors;
 public sealed class FloorBuilderTests
 {
     private static GameBuildPassResult Build(Map map) =>
-        BuiltInTestModules.Build(map, sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24));
+        BuiltInTestModules.Build(map, sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
 
     /// <summary>
     /// The player must not be placed before/during TestMapBuilder.Populate (PlaceEntityOnMap
@@ -43,7 +43,7 @@ public sealed class FloorBuilderTests
 
         var playerEntityId = FloorBuilder.ReservePlayerEntity(ecsContext);
         var factory = pass.Factory;
-        FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, pass.Floor!);
         FloorBuilder.CreatePlayer(world, ecsContext, sessionSeed: 1, factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
         world.PlayerEntityId = playerEntityId;
 
@@ -66,7 +66,7 @@ public sealed class FloorBuilderTests
         var pass = Build(new Map(new Vector3Int(200, 200, 3)));
         var context = pass.Context;
         var playerEntityId = FloorBuilder.ReservePlayerEntity(pass.EcsContext);
-        FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(pass.World, pass.Floor!);
         FloorBuilder.CreatePlayer(pass.World, pass.EcsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
 
         var spawnRecords = pass.EcsContext.ComponentManager.GetDirectPool<Game.Spawning.SpawnRecordComponent>();
@@ -99,7 +99,7 @@ public sealed class FloorBuilderTests
         var ecsContext = pass.EcsContext;
         var context = pass.Context;
 
-        FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, pass.Floor!);
 
         var transforms = ecsContext.ComponentManager.GetDirectPool<TransformComponent>();
         var creatures = 0;
@@ -124,7 +124,7 @@ public sealed class FloorBuilderTests
         var ecsContext = pass.EcsContext;
         var context = pass.Context;
 
-        FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, pass.Floor!);
 
         var wallId = context.Terrain.GetId(BuiltInTerrainIds.StoneWall);
         Assert.AreEqual(wallId, world.GetStructureAt(new Vector3Int(10, 2, (int)MapLayer.Ground)).TypeId);
@@ -204,7 +204,7 @@ public sealed class FloorBuilderTests
         context.ProcessingTierEvents.TierChanged += (entityId, _) => raisedDuringPopulation.Add(entityId);
 
         var factory = pass.Factory;
-        FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, pass.Floor!);
         FloorBuilder.CreatePlayer(world, ecsContext, sessionSeed: 1, factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas), resolver);
         world.PlayerEntityId = playerEntityId;
 
@@ -513,7 +513,7 @@ public sealed class FloorBuilderTests
         var pass = Build(new Map(new MapBounds(-1024, 0, 1024, 40, 3)));
         var context = pass.Context;
 
-        var planned = FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        var planned = FloorBuilder.PopulateFloor(pass.World, pass.Floor!);
 
         var scanned = new HashSet<TerrainAuraCell>();
         TerrainAuraSources.ForEach(pass.World, context.Terrain, context.Auras, (position, aura) => scanned.Add(new TerrainAuraCell(position, aura)));

@@ -345,10 +345,10 @@ public sealed class EntitySnapshotTests
 
     private static GameBuildPassResult BuildPopulatedWorld()
     {
-        var pass = BuiltInTestModules.Build(new Map(WorldBounds), sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24));
+        var pass = BuiltInTestModules.Build(new Map(WorldBounds), sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var context = pass.Context;
         var playerEntityId = FloorBuilder.ReservePlayerEntity(pass.EcsContext);
-        FloorBuilder.PopulateFloor(pass.World, pass.EcsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(pass.World, pass.Floor!);
         FloorBuilder.CreatePlayer(pass.World, pass.EcsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
         pass.World.PlayerEntityId = playerEntityId;
         Simulate(pass, 3 * FramesPerSecond);

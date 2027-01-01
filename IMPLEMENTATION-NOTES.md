@@ -84,6 +84,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 
 - [World scaling: the 3x3 neighborhood window](ImplementationNotes/world-scaling.md) -- neighborhoods, tiers, the window
 - [Asynchronous neighborhood generation](ImplementationNotes/asynchronous-generation.md)
+- [A session owns its floor; starting a new game (2027-01-01)](ImplementationNotes/session-owns-its-floor.md) -- `SessionFloor`, `NewGameStart` and its order
 - [Deterministic world generation](ImplementationNotes/deterministic-generation.md) -- derived seeds
 - [Map areas, fixed placements and the Workshop Map tab (2026-10-22)](ImplementationNotes/map-areas.md) -- areas, fixed placements, the Workshop Map tab
 - [Window-shift tier drain: chunk-bucketed stripe sets rejected](ImplementationNotes/window-shift-tier-drain.md)

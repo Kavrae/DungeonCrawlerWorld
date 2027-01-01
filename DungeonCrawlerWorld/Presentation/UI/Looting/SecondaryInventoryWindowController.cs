@@ -1,9 +1,7 @@
-using Microsoft.Xna.Framework;
 using Game.Modules.Death;
 using Presentation.Settings;
 using Presentation.UI.Inventory;
 using UIEngine.UI;
-using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Looting;
 

@@ -56,7 +56,7 @@ public sealed class PathFixtureChanges(Game.World.World world)
 
     /// <summary>Whether entityId, if it blocks, is a fixture now: it can't move and isn't a creature skeleton.</summary>
     public bool IsFixture(int entityId) =>
-        _movers is { } movers && _skeletons is { } skeletons && !movers.Has(entityId) && !skeletons.IsSkeleton(entityId);
+        _movers is { } movers && _skeletons is { } skeletons && !skeletons.IsSkeleton(entityId) && !movers.Has(entityId);
 
     /// <summary>Starts counting, telling fixtures from creatures by movers and skeletons.</summary>
     internal void Track(PackedComponentPool<MovementComponent> movers, CreatureSkeletons skeletons)

@@ -92,16 +92,10 @@ public static class FloorBuilder
 
     /// <summary>Fills the floor's loaded neighborhoods: terrain, walls and everything spawned on them.</summary>
     /// <remarks>The tier resolver the factory was built with must already have its reference position set to <see cref="PlayerSpawnOrigin"/>, so every entity is born with its processing tier as its first component instead of being tiered and then migrated.</remarks>
-    /// <param name="terrain">The session's terrain definitions -- population writes cells of them.</param>
-    /// <param name="auras">The session's aura definitions -- a neighborhood's plan lists the terrain cells that radiate one.</param>
-    /// <param name="definitions">The session's blueprints -- population spawns them.</param>
-    /// <param name="factory">The one spawn path (see EntityFactory), which carries the tier resolver, the skeletons, the move buffer and the crawler numbers population used to take one by one.</param>
-    /// <param name="records">The session's neighborhood records: each neighborhood the map covers is assigned one if it has none, and generated from it.</param>
-    /// <param name="areas">The session's areas, stamped where their fixed placements put them.</param>
-    /// <param name="uniqueEntities">Which unique blueprints may still be spawned.</param>
+    /// <param name="floor">The session's own floor (GameSessionInternals.Floor): each neighborhood the map covers is assigned a record if it has none, and generated from it.</param>
     /// <returns>Every aura-radiating terrain cell of the floor, as its neighborhoods were planned: what AuraField.EnsureBuiltFrom builds from.</returns>
-    public static IReadOnlyList<IReadOnlyList<Terrain.TerrainAuraCell>> PopulateFloor(Game.World.World world, EcsContext ecsContext, NeighborhoodRecords records, EntityFactory factory, Terrain.TerrainRegistry terrain, Modules.Auras.AuraCatalog auras, Blueprints.BlueprintRegistry definitions, AreaCatalog areas, UniqueEntityRoster uniqueEntities) =>
-        new TestMapBuilder(ecsContext.EntityManager, factory, terrain, auras, definitions, areas, uniqueEntities).Populate(world, records);
+    public static IReadOnlyList<IReadOnlyList<Terrain.TerrainAuraCell>> PopulateFloor(Game.World.World world, BuiltFloor floor) =>
+        floor.MapBuilder.Populate(world, floor.Records);
 
     /// <summary>
     /// Where the player is aimed at spawning -- the actual cell is the nearest free Ground cell to

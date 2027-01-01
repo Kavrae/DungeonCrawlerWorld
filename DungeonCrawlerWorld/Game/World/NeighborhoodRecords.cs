@@ -12,6 +12,10 @@ public sealed class NeighborhoodRecords(int worldSeed, int floorNumber)
 {
     private readonly Dictionary<(int CellX, int CellY), NeighborhoodRecord> _records = [];
 
+    public int WorldSeed { get; } = worldSeed;
+
+    public int FloorNumber { get; } = floorNumber;
+
     public int Count => _records.Count;
 
     /// <summary>The record for neighborhood (cellX, cellY), creating it if it has none yet.</summary>
@@ -19,7 +23,7 @@ public sealed class NeighborhoodRecords(int worldSeed, int floorNumber)
     {
         if (!_records.TryGetValue((cellX, cellY), out var record))
         {
-            record = new NeighborhoodRecord(cellX, cellY, NeighborhoodSeeds.ForLayout(worldSeed, floorNumber, cellX, cellY));
+            record = new NeighborhoodRecord(cellX, cellY, NeighborhoodSeeds.ForLayout(WorldSeed, FloorNumber, cellX, cellY));
             _records.Add((cellX, cellY), record);
         }
 

@@ -3,6 +3,7 @@ using Engine.ECS.Systems;
 using Engine.Math;
 using Engine.Modules;
 using Game.Bootstrap;
+using Game.Floors;
 using Game.World;
 using Game.Modules;
 
@@ -138,27 +139,17 @@ public sealed class BuiltInModulesTests
         CollectionAssert.AreEqual(expectedSystemOrder, recorder.SystemNames, string.Join(Environment.NewLine, recorder.SystemNames));
     }
 
-    private sealed class StreamingStandIn : ISystem
-    {
-        public byte StripeCount => 1;
-
-        public void Update(EngineTime time, byte stripeIndex)
-        {
-        }
-    }
-
     [TestMethod]
     [DoNotParallelize]
-    public void TheStreamingSlot_RunsBeforeSpawnMoves_ThoughRegisteredAfterTheBuild()
+    public void ASessionWithAFloor_RunsItsStreamerFirst()
     {
         var map = new Map(new Vector3Int(40, 40, 3));
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 100, initialComponentCapacity: 50);
-        result.EcsContext.SystemManager.RegisterAtFrameStart(new StreamingStandIn(), GameFrameStartOrder.NeighborhoodStreaming);
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 100, initialComponentCapacity: 50, floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var recorder = new SystemOrderRecorder();
         using var frameCostSubscription = EngineHooks.FrameCosts.Subscribe(recorder);
 
         result.EcsContext.SystemManager.Update(new EngineTime(TimeSpan.Zero, TimeSpan.FromSeconds(1d / 60), false, 1));
 
-        CollectionAssert.AreEqual(new[] { nameof(StreamingStandIn), "SpawnMoves" }, recorder.SystemNames.Take(2).ToList());
+        CollectionAssert.AreEqual(new[] { nameof(NeighborhoodStreamer), "SpawnMoves" }, recorder.SystemNames.Take(2).ToList());
     }
 }

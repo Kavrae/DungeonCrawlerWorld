@@ -10,8 +10,7 @@ namespace Tests.Presentation;
 [TestClass]
 public sealed class AdminContextMenuOptionsTests
 {
-    private static GameSession BuildSession() =>
-        GameBootstrapper.Build(ValidatedMods.None, new Map(new Vector3Int(20, 20, 3)), TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 100, initialComponentCapacity: 50, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24));
+    private static GameSession BuildSession() => TestAdminTools.BuildSession(new UniqueNumberAllocator(1, 1, 24));
 
     [TestMethod]
     public void AddTileOptions_OffersTheNeighborhoodGroup_ThenTheTileGroupOfSpawnHereBuildStoneWallAndTeleportHere()
@@ -38,7 +37,7 @@ public sealed class AdminContextMenuOptionsTests
     public void BuildStoneWall_ThenRemoveWall_PutsAStoneWallOnTheTileAndTakesItAway()
     {
         var gameSession = BuildSession();
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         var tile = new Vector3Int(5, 5, 0);
         List<DropdownOption> options = [];
         adminContextMenuOptions.AddTileOptions(options, tile);
@@ -63,7 +62,7 @@ public sealed class AdminContextMenuOptionsTests
         var gameSession = BuildSession();
         var tile = new Vector3Int(6, 6, (int)Game.Modules.Core.Components.MapLayer.Ground);
         gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, tile.X, tile.Y);
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         List<DropdownOption> options = [];
 
         adminContextMenuOptions.AddTileOptions(options, tile);
@@ -96,7 +95,7 @@ public sealed class AdminContextMenuOptionsTests
         var player = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 5, 5);
         gameSession.World.PlayerEntityId = player;
         gameSession.Internals.Factory.Apply(player, classId);
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         List<DropdownOption> options = [];
         adminContextMenuOptions.AddEntityOptions(options, player);
 
@@ -124,7 +123,7 @@ public sealed class AdminContextMenuOptionsTests
         var npc = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 5, 5);
         var player = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 8, 8);
         gameSession.World.PlayerEntityId = player;
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
 
         ApplyOption(npc, names[0]).OnSelect();
         ApplyOption(npc, names[1]).OnSelect();
@@ -157,7 +156,7 @@ public sealed class AdminContextMenuOptionsTests
         var npc = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 5, 5);
         var player = gameSession.Internals.Factory.Spawn(Game.Blueprints.Races.Goblin.Id, 8, 8);
         gameSession.World.PlayerEntityId = player;
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         Assert.IsNull(ClassOffersOf(player));
 
         List<DropdownOption> tileOptions = [];
@@ -196,7 +195,7 @@ public sealed class AdminContextMenuOptionsTests
         var player = SpawnCrawler(gameSession);
         gameSession.World.PlayerEntityId = player;
         gameSession.Internals.FloorProgress.Enter(1);
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
 
         Assert.IsNull(OptionOf("Class offers"));
         var refused = OptionOf("Apply")!.Submenu!.Single(static option => option.Label.Text.StartsWith("Test Actress", StringComparison.Ordinal));
@@ -246,7 +245,7 @@ public sealed class AdminContextMenuOptionsTests
         Assert.IsTrue(gameSession.Internals.ClassAdvancement.Take(2, actressId));
 
         List<DropdownOption> options = [];
-        new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { }).AddEntityOptions(options, gameSession.World.PlayerEntityId);
+        new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { }).AddEntityOptions(options, gameSession.World.PlayerEntityId);
 
         var offer = Assert.ContainsSingle(options.Single(static option => option.Label == "Class offers").Submenu!);
         Assert.AreEqual("Floor 3 only", offer.Label);
@@ -257,7 +256,7 @@ public sealed class AdminContextMenuOptionsTests
     {
         var gameSession = BuildSession();
         var entityId = gameSession.EcsContext.EntityManager.CreateEntity();
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         List<DropdownOption> options = [];
         adminContextMenuOptions.AddEntityOptions(options, entityId);
 
@@ -271,7 +270,7 @@ public sealed class AdminContextMenuOptionsTests
     public void SpawnHere_SelectingABlueprint_SpawnsAnEntity()
     {
         var gameSession = BuildSession();
-        var adminContextMenuOptions = new AdminContextMenuOptions(TestAdminTools.Create(gameSession), static _ => { });
+        var adminContextMenuOptions = new AdminContextMenuOptions(new Game.Admin.AdminTools(gameSession), static _ => { });
         List<DropdownOption> options = [];
         adminContextMenuOptions.AddTileOptions(options, new Vector3Int(5, 5, 0));
         var livingBefore = gameSession.EcsContext.EntityManager.LivingEntityCount;

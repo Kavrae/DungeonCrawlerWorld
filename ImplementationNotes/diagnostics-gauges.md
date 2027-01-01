@@ -8,8 +8,7 @@ systems got expensive. See `Cadence/Engine/Diagnostics/CLAUDE.md` for the result
 - **Registry on `EcsContext`, frozen at `BeginSession`, cleared on dispose.** Every build has one;
   only a session reaches a listener, so a trial or staging build's gauges are never sampled. Frozen
   so the tracker sizes its arrays once; cleared so closures over the streamer and pools don't outlive
-  the session. Registration is done by the composition site (`GameBuildPass.Run`,
-  `WorldSessionBootstrapper`) from read-only counters the owner exposes -- the streamer knows nothing
+  the session. Registration is done by the composition site (`GameBuildPass.Run`) from read-only counters the owner exposes -- the streamer knows nothing
   about diagnostics. Modules can't register gauges yet: `EcsContext` doesn't exist during
   `RegisterBehavior`; add a `BehaviorRegistration` hook with the first module that has one worth it.
 - **Two kinds.** `Cumulative` gauges are stored as their change per frame (from the value when the

@@ -1,12 +1,12 @@
 using Engine.ECS.Properties;
 using Game.Bootstrap;
-using Game.Floors;
 
 namespace Game.Admin;
 
 /// <summary>Every Admin Mode command, built once per session.</summary>
 /// <remarks>Each tool here is a command set the Admin Mode context menu offers today and a future console can register the same way.</remarks>
-public sealed class AdminTools(GameSession gameSession, NeighborhoodStreamer neighborhoodStreamer)
+/// <exception cref="InvalidOperationException">gameSession was built without a floor.</exception>
+public sealed class AdminTools(GameSession gameSession)
 {
     public BlueprintAdminCommands BlueprintAdminCommands { get; } = new(gameSession.Internals.Factory, gameSession.Catalogs.Definitions, gameSession.Internals.ClassGrants, gameSession.Internals.ClassAdvancement, gameSession.World);
 
@@ -16,7 +16,7 @@ public sealed class AdminTools(GameSession gameSession, NeighborhoodStreamer nei
 
     public LootboxAdminCommands LootboxAdminCommands { get; } = new(gameSession.EcsContext.ComponentManager, gameSession.Catalogs.LootboxCatalog, gameSession.EcsContext.EventBus);
 
-    public NeighborhoodAdminCommands NeighborhoodAdminCommands { get; } = new(neighborhoodStreamer);
+    public NeighborhoodAdminCommands NeighborhoodAdminCommands { get; } = new(gameSession.Internals.Floor?.Streamer ?? throw new InvalidOperationException("Admin Mode's commands need a session built with a floor."));
 
     public TeleportAdminCommands TeleportAdminCommands { get; } = new(gameSession.Internals.Teleporter, gameSession.World);
 

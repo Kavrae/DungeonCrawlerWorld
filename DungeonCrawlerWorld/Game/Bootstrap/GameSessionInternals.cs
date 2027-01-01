@@ -26,7 +26,8 @@ public sealed class GameSessionInternals(
     LightPreview lightPreview,
     ClassGrants classGrants,
     FloorProgress floorProgress,
-    ClassAdvancement classAdvancement)
+    ClassAdvancement classAdvancement,
+    BuiltFloor? floor)
 {
     /// <summary>The session's one spawn path.</summary>
     public EntityFactory Factory { get; } = factory;
@@ -68,4 +69,7 @@ public sealed class GameSessionInternals(
 
     /// <summary>The classes the player may choose by reaching floors -- see GameModuleContext.ClassAdvancement.</summary>
     public ClassAdvancement ClassAdvancement { get; } = classAdvancement;
+
+    /// <summary>What the session populates and streams its floor with; null for one built without a SessionFloor.</summary>
+    public BuiltFloor? Floor { get; } = floor;
 }

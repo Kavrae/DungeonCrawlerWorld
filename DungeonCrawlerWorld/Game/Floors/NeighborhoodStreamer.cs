@@ -118,8 +118,10 @@ public sealed class NeighborhoodStreamer : ISystem
     /// <summary>How many times Update has run: the clock EarliestStartUpdateCount is measured on.</summary>
     private long _updateCount;
 
+    /// <param name="budgetPerFrame">See BudgetPerFrame.</param>
+    /// <param name="startDelayFrames">See StartDelayFrames.</param>
     /// <param name="skeletons">Lets an eviction destroy its neighborhood's built creatures first and ahead of other work (see IsEvictingBuiltCreatures).</param>
-    public NeighborhoodStreamer(World.World world, EntityManager entityManager, Engine.ECS.Components.Stores.DirectComponentPool<Modules.Core.Components.TransformComponent> transforms, EventBus eventBus, ProcessingTierResolver resolver, NeighborhoodRecords records, TestMapBuilder builder, CreatureSkeletons skeletons)
+    public NeighborhoodStreamer(World.World world, EntityManager entityManager, Engine.ECS.Components.Stores.DirectComponentPool<Modules.Core.Components.TransformComponent> transforms, EventBus eventBus, ProcessingTierResolver resolver, NeighborhoodRecords records, TestMapBuilder builder, CreatureSkeletons skeletons, int budgetPerFrame, int startDelayFrames)
     {
         _world = world;
         _entityManager = entityManager;
@@ -129,16 +131,18 @@ public sealed class NeighborhoodStreamer : ISystem
         _records = records;
         _builder = builder;
         _skeletons = skeletons;
+        BudgetPerFrame = budgetPerFrame;
+        StartDelayFrames = startDelayFrames;
         resolver.WindowShifted += OnWindowShifted;
     }
 
     public byte StripeCount => 1;
 
     /// <summary>Units of work spent per frame.</summary>
-    public int BudgetPerFrame { get; init; } = DefaultBudgetPerFrame;
+    public int BudgetPerFrame { get; }
 
     /// <summary>How many of this system's updates after a load is queued it may start -- see this class's remarks.</summary>
-    public int StartDelayFrames { get; init; } = DefaultStartDelayFrames;
+    public int StartDelayFrames { get; }
 
     /// <summary>Whether any work is queued.</summary>
     public bool IsBusy => _jobs.Count > 0;

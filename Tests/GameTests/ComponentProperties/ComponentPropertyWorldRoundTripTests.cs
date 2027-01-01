@@ -95,12 +95,12 @@ public sealed class ComponentPropertyWorldRoundTripTests
 
     private static GameBuildPassResult BuildSimulatedWorld()
     {
-        var pass = BuiltInTestModules.Build(new Map(new MapBounds(0, 0, 1024, 1024, 3)), sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new Engine.Math.UniqueNumberAllocator(1, 1, 24));
+        var pass = BuiltInTestModules.Build(new Map(new MapBounds(0, 0, 1024, 1024, 3)), sessionSeed: 1, initialEntityCapacity: 5000, initialComponentCapacity: 5000, crawlerNumbers: new Engine.Math.UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
         var world = pass.World;
         var ecsContext = pass.EcsContext;
         var context = pass.Context;
         var playerEntityId = FloorBuilder.ReservePlayerEntity(ecsContext);
-        FloorBuilder.PopulateFloor(world, ecsContext, new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber), pass.Factory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        FloorBuilder.PopulateFloor(world, pass.Floor!);
         FloorBuilder.CreatePlayer(world, ecsContext, sessionSeed: 1, pass.Factory, context.Definitions, context.EntityNaming, playerEntityId, FloorBuilder.PlayerSpawnOrigin(context.Areas));
         world.PlayerEntityId = playerEntityId;
 

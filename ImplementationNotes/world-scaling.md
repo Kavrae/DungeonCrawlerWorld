@@ -14,7 +14,7 @@ that measured 29.6 GB, 47.7 s startup and 12 ms/frame.
 - **Streaming:** `Map.Unbounded` + `NeighborhoodStreamer` (first system in the frame, 256 units per
   frame). `NeighborhoodRecords` keeps a record per coordinate, its seed derived from the session seed, floor and coordinate (see "Deterministic world generation"); `TestMapBuilder.GenerateNeighborhood` is
   the stand-in generator. Stable `EntityKey`s and `EntityIdentities` let references outlive an unload.
-- **Startup reservation:** `WorldSessionBootstrapper` reserves (9 + 3) / 9 of the startup population
+- **Startup reservation:** `NewGameStart` reserves (9 + 3) / 9 of the startup population
   plus 10% before the first frame (136 ms spikes without it, when dense pools still grew linearly).
 
 Decisions (don't re-litigate):

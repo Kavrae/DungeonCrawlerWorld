@@ -1741,7 +1741,7 @@ Where the bytes are (memory report of 2026-10-25, 662,885 entities, 184 MB of po
 
 - **`InventoryItemStackComponent` is 74.6 MB of it, and the struct is the smaller part.** 583k stacks
   x 24 B is 14 MB. A Multi pool slot also carries 16 B of bookkeeping (entity id, version, next,
-  previous), and stacks are built-only, so `WorldSessionBootstrapper` reserves 3.3x the startup count
+  previous), and stacks are built-only, so `NewGameStart` reserves 3.3x the startup count
   for the three built neighborhoods a walk settles at: about 1.75M slots x 40 B, plus the chain pages.
   The count is NPCs carrying items, which stays: NPCs will use what they hold once behaviors land, so
   loot is never rolled at death. `TemporaryNpcLootGrant`'s ~8 stacks per NPC is placeholder density;
@@ -2111,8 +2111,6 @@ modalities (see Pause modality, `IMPLEMENTATION-NOTES.md`) cover pausing within 
   Workshop can use it: the Map tab's neighborhood preview (`AreaMapView.DrawLoading`, the look to start from) then
   switches to it and the same timing. The session build has to move to a worker, or be spread over frames, for the
   window to draw meanwhile, and the same seed must still give the same world.
-- **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game): a floor
-  transition or a load builds a session through a path other than `WorldSessionBootstrapper`'s.
 
 **Unreal Engine reference:** Unreal's gameplay framework separates these roles:
 - `UGameInstance` lives for the whole process and survives map changes -- the run-level object.
@@ -2148,33 +2146,6 @@ going over 16.67 ms is expected, as in almost every game, and isn't a performanc
 - **What it shows:** the loading icon and its timing are "Loading icon" under "Game flow"; the screen is that item's loading
   state, used again for a floor transition and a loaded game.
 - **Requires** the loading state of "Game flow -- start menu, session states, floor transitions".
-
-#### NeighborhoodStreamer and neighborhood records built with the session
-
-`WorldSessionBootstrapper` (the exe) creates `NeighborhoodRecords`, hands it to `FloorBuilder.PopulateFloor`,
-then builds `NeighborhoodStreamer`, registers it at `GameFrameStartOrder.NeighborhoodStreaming` and
-registers its gauges. Any second way to build a session -- loading a save, entering the next floor --
-would have to repeat all of it or silently lose streaming, and the records (what decides every
-neighborhood's layout and population per visit) are exe-held state a save or a floor transition has to
-reassemble by hand.
-
-**Required by** "Game flow -- start menu, session states, floor transitions" (Game), "EndOfLevelStairs"
-(Game) and "Save and load Beyond neighborhoods" (Global): whichever of them lands first does this as part
-of it.
-
-Direction:
-- `GameBuildPass.Run` builds the streamer (never `BuildModules`: trial, staging and Workshop builds have
-  none, and the streamer subscribes to `WindowShifted` in its constructor), registers it first in the
-  frame so `BuiltInSystems_RunInThePinnedOrder` pins it, and registers its gauges beside the game's
-  others. `AdminTools` takes it from `GameSessionInternals`.
-- The records and seed arrive as session input (new game: fresh records from the session's
-  `MathUtility`; load: the saved records and each random sequence's position; next floor: that floor's
-  records), and the session exposes them so population and the streamer share one instance -- or the
-  session takes population over too. Never set them as properties after the build.
-- Budget and start delay become build inputs or module settings, so `NeighborhoodStreamerTests`,
-  `AuraEvictionWalkTests` and `TestAdminTools` use the session's streamer instead of building a second
-  one on the same resolver (two would both answer every window shift).
-- `ProcessingTierResolver.PromotionsHeld` stays the streamer's to write.
 
 #### Composite buildings
 
@@ -2624,8 +2595,7 @@ entities are unplaced (`TransformComponent.UnplacedOn`), everything else is dest
 Taking them calls `FloorProgress.Complete`, as Admin's "Finish floor" does today. Open: modules capture `IMapQuery` at `Configure`, so either
 `World` swaps its `Map` in place or modules are reconfigured per floor; and which MapLayer the stairs sit
 on (likely Ground, so flyers land and diggers surface to use them). See the matching Presentation item
-for visuals. **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game):
-the next floor needs its own records and a streamer without the exe building them.
+for visuals.
 
 #### Classes: the real list (Game)
 
@@ -4557,9 +4527,6 @@ since generation), so a revisited neighborhood holds the same creatures, corpses
   may need sharing unchanged files.
 - **Depends on** "Data storage" above (the serialize-to-disk mechanism) and "Entity storage" below
   (snapshot and rehydrate an entity's exact component set).
-- **Requires** "NeighborhoodStreamer and neighborhood records built with the session" (Game): the
-  records are what a save holds, so they must be session state, and a loaded session gets its streamer
-  from the build rather than the exe.
 - **References:** entities come back with new ids; anything that points at another entity already
   holds its `EntityKey`, which is saved with it. Crawler numbers are kept, never
   re-minted.

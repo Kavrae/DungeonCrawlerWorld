@@ -29,7 +29,7 @@ public sealed class GameSession
         var playerWalk = Modules.Actions.PlayerWalk.For(buildPass.World, context);
         Views = new GameViews(buildPass.World, context, buildPass.LocalTierRoster, playerWalk);
         Commands = new GameCommands(buildPass.World, context, playerWalk);
-        Internals = new GameSessionInternals(buildPass.Factory, spawnRecordRebuilder, teleporter, context.ProcessingTierResolver, buildPass.LocalTierRoster, context.MovedEntities, context.AuraField, context.UniqueEntities, context.ContentCatalogLoader, context.PlayerSight, new Modules.Sight.LightPreview(context.Light, buildPass.World), context.ClassGrants, context.FloorProgress, context.ClassAdvancement);
+        Internals = new GameSessionInternals(buildPass.Factory, spawnRecordRebuilder, teleporter, context.ProcessingTierResolver, buildPass.LocalTierRoster, context.MovedEntities, context.AuraField, context.UniqueEntities, context.ContentCatalogLoader, context.PlayerSight, new Modules.Sight.LightPreview(context.Light, buildPass.World), context.ClassGrants, context.FloorProgress, context.ClassAdvancement, buildPass.Floor);
         ModuleFailures = moduleFailures;
         Settings = buildPass.Declarations.Settings;
         SettingsOverrides = buildPass.Declarations.SettingsOverrides;

@@ -63,24 +63,11 @@ public sealed class PlayerWalkTierDeterminismTests
             map.UnloadNeighborhood(cellX, 0);
         }
 
-        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24));
-        var world = result.World;
-        var ecs = result.EcsContext;
-        var resolver = result.Internals.ProcessingTierResolver;
-        var spawn = FloorBuilder.PlayerSpawnOrigin(result.Catalogs.Areas);
-        resolver.SetReferencePosition(spawn);
-        resolver.SetWindowCenter(0, 0);
+        var result = GameBootstrapper.Build(ValidatedMods.None, map, TestContent.Layers, sessionSeed: 1, initialEntityCapacity: 1_000, initialComponentCapacity: 100, crawlerNumbers: new UniqueNumberAllocator(1, 1, 24), floor: new SessionFloor(new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber)));
+        result.Internals.ProcessingTierResolver.SetWindowCenter(0, 0);
+        NewGameStart.Run(result, compactsHeap: false);
 
-        var records = new NeighborhoodRecords(worldSeed: 1, floorNumber: FloorBuilder.FirstFloorNumber);
-        var factory = result.Internals.Factory;
-        var playerEntityId = FloorBuilder.ReservePlayerEntity(ecs);
-        FloorBuilder.PopulateFloor(world, ecs, records, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        FloorBuilder.CreatePlayer(world, ecs, sessionSeed: 1, factory, result.Catalogs.Definitions, result.Views.EntityNaming, playerEntityId, spawn, resolver);
-        world.PlayerEntityId = playerEntityId;
-
-        var builder = new TestMapBuilder(ecs.EntityManager, factory, result.Catalogs.Terrain, result.Catalogs.Auras, result.Catalogs.Definitions, result.Catalogs.Areas, result.Internals.UniqueEntities);
-        var streamer = new NeighborhoodStreamer(world, ecs.EntityManager, ecs.ComponentManager.GetDirectPool<TransformComponent>(), ecs.EventBus, resolver, records, builder, result.Internals.Skeletons);
-        var session = new Session(result, streamer, playerEntityId);
+        var session = new Session(result, result.Internals.Floor!.Streamer, result.World.PlayerEntityId);
         RunUntilSettled(session);
         return session;
     }
@@ -167,7 +154,6 @@ public sealed class PlayerWalkTierDeterminismTests
         var systems = session.Result.EcsContext.SystemManager;
         var frameDuration = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);
         var frame = systems.Clock.CurrentFrame + 1;
-        session.Streamer.Update(default, 0);
         systems.Update(new EngineTime(frameDuration * frame, frameDuration, false, frame));
     }
 

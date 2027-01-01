@@ -7,6 +7,7 @@ using Engine.Modules;
 using Engine.Settings;
 using Game.Areas;
 using Game.Content;
+using Game.Floors;
 using Game.Modules.Immunity;
 using Game.Modules;
 using Game.Modules.Actions;
@@ -41,6 +42,8 @@ public static class GameBuildPass
     /// <param name="crawlerNumbers">The numbers a crawler draws when first built; null for a build that never builds one.</param>
     /// <param name="collectsContentFailures">A tool's build: content that fails is left out and reported in GameModuleContext.ContentFailures instead of stopping the build.</param>
     /// <param name="loadsContentById">Actions and items are loaded as they are asked for (GameModuleContext.LoadsContentById) -- a game's session.</param>
+    /// <param name="floor">The floor the session streams; null for a session that streams nothing.</param>
+    /// <exception cref="ArgumentException">floor's records were made for another session seed.</exception>
     public static GameBuildPassResult Run(
         IReadOnlyList<ModuleFactory<GameModuleContext>> builtInModules,
         IReadOnlyList<ModuleFactory<GameModuleContext>> mods,
@@ -52,8 +55,14 @@ public static class GameBuildPass
         int initialComponentCapacity,
         UniqueNumberAllocator? crawlerNumbers = null,
         bool collectsContentFailures = false,
-        bool loadsContentById = false)
+        bool loadsContentById = false,
+        SessionFloor? floor = null)
     {
+        if (floor is not null && floor.Records.WorldSeed != sessionSeed)
+        {
+            throw new ArgumentException($"The floor's records were made for seed {floor.Records.WorldSeed}, not the session's {sessionSeed}.", nameof(floor));
+        }
+
         var build = BuildModules(builtInModules, mods, map, content, sessionSeed, settingsSources, initialEntityCapacity, initialComponentCapacity, crawlerNumbers, collectsContentFailures: collectsContentFailures, loadsContentById: loadsContentById);
         var ecsContext = build.EcsContext;
         var context = build.Context;
@@ -68,7 +77,20 @@ public static class GameBuildPass
             RegisterContentGauges(ecsContext, context.Content, context.ContentCatalogLoader);
         }
 
-        return new GameBuildPassResult(ecsContext, build.World, context, build.Modules, build.Declarations, localTierRoster);
+        var builtFloor = floor is null ? null : BuildFloor(floor, ecsContext, build.World, context);
+
+        return new GameBuildPassResult(ecsContext, build.World, context, build.Modules, build.Declarations, localTierRoster, builtFloor);
+    }
+
+    /// <summary>Makes the floor's map builder and streamer, and registers the streamer and its gauges.</summary>
+    /// <remarks>Part of a whole session only: the streamer listens to the window from its constructor, so a build that is never simulated has none.</remarks>
+    private static BuiltFloor BuildFloor(SessionFloor floor, EcsContext ecsContext, World.World world, GameModuleContext context)
+    {
+        var mapBuilder = new TestMapBuilder(ecsContext.EntityManager, context.EntityFactory, context.Terrain, context.Auras, context.Definitions, context.Areas, context.UniqueEntities);
+        var streamer = new NeighborhoodStreamer(world, ecsContext.EntityManager, ecsContext.ComponentManager.GetDirectPool<TransformComponent>(), ecsContext.EventBus, context.ProcessingTierResolver, floor.Records, mapBuilder, context.EntityFactory.Skeletons, floor.StreamingBudgetPerFrame, floor.StreamingStartDelayFrames);
+        ecsContext.SystemManager.RegisterAtFrameStart(streamer, GameFrameStartOrder.NeighborhoodStreaming);
+        RegisterStreamerGauges(ecsContext.Gauges, streamer);
+        return new BuiltFloor(floor.Records, mapBuilder, streamer);
     }
 
     /// <summary>Builds modules with mods combined into them over map: the game's context, its checks on what the modules configured, and the wiring every build needs.</summary>
@@ -195,6 +217,20 @@ public static class GameBuildPass
         ecsContext.Gauges.Register("Auras", "PulseRecords", GaugeKind.Cumulative, () => auraPulses.RecordsWritten);
     }
 
+    private static void RegisterStreamerGauges(GaugeRegistry gauges, NeighborhoodStreamer streamer)
+    {
+        const string streamerGroupName = nameof(NeighborhoodStreamer);
+        gauges.Register(streamerGroupName, "LoadJobs", GaugeKind.Level, () => streamer.LoadJobCount);
+        gauges.Register(streamerGroupName, "UnloadJobs", GaugeKind.Level, () => streamer.UnloadJobCount);
+        gauges.Register(streamerGroupName, "RegenerateJobs", GaugeKind.Level, () => streamer.RegenerateJobCount);
+        gauges.Register(streamerGroupName, "PlansAwaitingStart", GaugeKind.Level, () => streamer.PlansAwaitingStartCount);
+        gauges.Register(streamerGroupName, "PlansRunning", GaugeKind.Level, () => streamer.PlansRunningCount);
+        gauges.Register(streamerGroupName, "PlansReady", GaugeKind.Level, () => streamer.PlansReadyCount);
+        gauges.Register(streamerGroupName, "BudgetUnitsSpent", GaugeKind.Cumulative, () => streamer.TotalBudgetUnitsSpent);
+        gauges.Register(streamerGroupName, "EntitiesSpawned", GaugeKind.Cumulative, () => streamer.TotalEntitiesSpawned);
+        gauges.Register(streamerGroupName, "EntitiesDestroyed", GaugeKind.Cumulative, () => streamer.TotalEntitiesDestroyed);
+    }
+
     /// <summary>The decision system's counters: decisions made and commitments started, per frame.</summary>
     private static void RegisterDecisionGauges(EcsContext ecsContext, Modules.NpcBehavior.NpcDecisionState decisions)
     {
@@ -264,13 +300,15 @@ public sealed record GameModuleBuild(EcsContext EcsContext, World.World World, G
 /// <param name="Modules">This build's own module instances, in the order their phases ran.</param>
 /// <param name="Declarations">Everything the modules declared, including the setting overrides that were rejected.</param>
 /// <param name="LocalTierRoster">The build's Local-tier creatures that decide -- see LocalTierRoster.</param>
+/// <param name="Floor">What the session populates and streams its floor with; null for one that streams nothing.</param>
 public sealed record GameBuildPassResult(
     EcsContext EcsContext,
     World.World World,
     GameModuleContext Context,
     IReadOnlyList<IModule<GameModuleContext>> Modules,
     ModuleDeclarations Declarations,
-    LocalTierRoster LocalTierRoster)
+    LocalTierRoster LocalTierRoster,
+    BuiltFloor? Floor)
 {
     public EntityFactory Factory => Context.EntityFactory;
 }

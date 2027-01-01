@@ -9,6 +9,7 @@ using Engine.Persistence;
 using Engine.Settings;
 using Game.Blueprints;
 using Game.Content;
+using Game.Floors;
 using Game.Modules;
 using Game.Modules.AbilityScores;
 using Game.Modules.Achievements;
@@ -100,6 +101,7 @@ public static class GameBootstrapper
     /// <param name="drafts">A tool's unpublished edits, on top of everything else (ContentLayerKind.Drafts); null for every game.</param>
     /// <param name="settingsSources">Where setting overrides come from besides the mods' own files, which are added; each applies by its layer (SettingsLayer).</param>
     /// <param name="save">The save the session reads its Definitions from, on top of content, and creates and overrides definitions in (GameSession.ContentStore); null for a session with none (the IDE, a trial, a test). A host compacts it first, at startup (Engine.Persistence.StartupCleanup).</param>
+    /// <param name="floor">The floor the session streams (GameSessionInternals.Floor); null for a session that streams nothing (the IDE, most tests).</param>
     public static GameSession Build(
         ValidatedMods validatedMods,
         Map map,
@@ -113,7 +115,8 @@ public static class GameBootstrapper
         bool collectsContentFailures = false,
         SaveFolder? save = null,
         bool loadsContentById = true,
-        ContentLayer? drafts = null)
+        ContentLayer? drafts = null,
+        SessionFloor? floor = null)
     {
         settingsSources = [.. settingsSources ?? [], .. validatedMods.SettingsSources];
         var builtInModules = BuiltInModules();
@@ -132,7 +135,7 @@ public static class GameBootstrapper
             content = content.With(drafts);
         }
 
-        var session = GameBuildPass.Run(builtInModules, validatedMods.Mods, map, content, sessionSeed, settingsSources, initialEntityCapacity, initialComponentCapacity, crawlerNumbers, collectsContentFailures, loadsContentById);
+        var session = GameBuildPass.Run(builtInModules, validatedMods.Mods, map, content, sessionSeed, settingsSources, initialEntityCapacity, initialComponentCapacity, crawlerNumbers, collectsContentFailures, loadsContentById, floor);
         var context = session.Context;
         var spawnRecordRebuilder = new SpawnRecordRebuilder(
             () => BuildSpawnRecordRebuilderStaging(builtInModules, validatedMods.Mods, content, settingsSources, collectsContentFailures, loadsContentById),
