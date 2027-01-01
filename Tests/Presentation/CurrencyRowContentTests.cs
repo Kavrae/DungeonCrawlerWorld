@@ -12,7 +12,6 @@ using Microsoft.Xna.Framework;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -35,7 +34,7 @@ public sealed class CurrencyRowContentTests
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<CurrencyElement>(() => new CurrencyElement(TestElementServices.For(windowService, fontService), spriteSheetService));
 
@@ -110,7 +109,7 @@ public sealed class CurrencyRowContentTests
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<CurrencyElement>(() => new CurrencyElement(TestElementServices.For(windowService, fontService), spriteSheetService));
 

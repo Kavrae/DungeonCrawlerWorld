@@ -9,7 +9,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Chrome;
 using Presentation.UI.Diagnostics;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 
@@ -28,7 +27,7 @@ public sealed class DiagnosticsWindowTests
     private static Harness BuildHarness(DiagnosticsEngine? diagnostics = null)
     {
         var ecsContext = BuiltInTestModules.Build(new Map(new Vector3Int(5, 5, 1)), initialEntityCapacity: 100, initialComponentCapacity: 50).EcsContext;
-        var elementPool = TestElementPoolServiceFactory.Create(TestFonts.Shared);
+        var elementPool = TestGameElementPools.Create(TestFonts.Shared);
         elementPool.RegisterFactory<DiagnosticsWindow>(() => new DiagnosticsWindow(TestElementServices.For(elementPool), ecsContext.EntityManager, ecsContext.ComponentManager.GetPackedPool<MovementComponent>(), ecsContext.SystemManager.Clock, diagnostics));
         var layers = new UiLayerStack();
         var controller = new DiagnosticsWindowController(elementPool, layers);

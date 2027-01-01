@@ -6,7 +6,6 @@ using Presentation.UI;
 using Presentation.UI.Chrome;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -27,7 +26,7 @@ public sealed class ComparisonSizeMeasurementTests
     {
         var context = Build.Value.Context;
         var fontService = TestFonts.Shared;
-        var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        var elementPool = TestGameElementPools.Create(fontService);
         _ = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         var actionStateView = TestActionStateViews.Over(Build.Value.EcsContext.ComponentManager, context.Actions, context.Items);
         var previews = new ActivationPreviews(context.EffectServices, context.SimulationClock);

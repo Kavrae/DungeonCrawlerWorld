@@ -12,7 +12,6 @@ using Presentation.UI;
 using Presentation.UI.Looting;
 using Presentation.UI.Characteristics;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -59,7 +58,7 @@ public sealed class InspectionWindowContentTests
         session.Internals.ProcessingTierResolver.SetReferencePosition(Tile);
         var entityId = session.Internals.Factory.Spawn(SpawnRequest.At(session.Catalogs.Definitions.GetId(blueprintId), Tile));
 
-        var pool = TestElementPoolServiceFactory.Create(TestFonts.Shared);
+        var pool = TestGameElementPools.Create(TestFonts.Shared);
         var services = TestElementServices.For(pool, TestFonts.Shared);
         pool.RegisterFactory(() => new TextDivider(services));
         pool.RegisterFactory(() => new FractionBarElement(services));

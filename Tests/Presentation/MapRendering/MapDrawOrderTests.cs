@@ -3,7 +3,6 @@ using Engine.Tiles;
 using Game.Modules.Core.Components;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Tests.UIEngine.TileMaps;
 using SpriteFormat;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;

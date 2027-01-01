@@ -25,7 +25,6 @@ using Presentation.UI.Chrome;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Content;
@@ -80,7 +79,7 @@ public sealed class ActionsWindowTests
         menuCommands.Register(new MenuCommand(TestMenuCommandId, "Test Window", "Opens a test window.", SpriteId: null, "W", Color.White, "Open", () => menuCommandRuns++, static () => true));
         menuCommands.Register(new MenuCommand(OwnKeyMenuCommandId, "Own Key", "Has a key of its own.", SpriteId: null, "K", Color.White, "Run", static () => { }, static () => true) { OwnKey = GameInputActions.SwitchTargetingMode });
 
-        var ui = new ControlTestHarness();
+        var ui = new ControlTestHarness(TestGameElementPools.Create(TestFonts.Shared));
         var fontService = TestFonts.Shared;
         var pool = ui.Pool;
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);

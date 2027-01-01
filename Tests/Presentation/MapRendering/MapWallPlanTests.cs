@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Tests.UIEngine.TileMaps;
 using UIEngine.TileMaps;
 using Presentation.Rendering;
 using SpriteFormat;

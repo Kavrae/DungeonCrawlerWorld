@@ -8,7 +8,6 @@ using Game.Modules.StatModifiers.Components;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.UI;
 
 namespace Tests.Presentation;
@@ -23,7 +22,7 @@ public sealed class PlayerManaBarContentTests
     {
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
 
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(20, 10));
         if (mana is { } playerMana)

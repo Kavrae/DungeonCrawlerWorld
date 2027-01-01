@@ -12,7 +12,6 @@ using Microsoft.Xna.Framework;
 using Presentation.Input;
 using Presentation.MapRendering;
 using Presentation.UI;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Content;

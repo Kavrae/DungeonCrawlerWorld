@@ -14,7 +14,6 @@ using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Trade;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -57,7 +56,7 @@ public sealed class TradeWindowTests
         componentManager.Merge(TradeShopEntityId, new CurrencyComponent(gold: 0, credits: 0));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<TradeItemStackCell>(() => new TradeItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<EmptyTradeSlotCell>(() => new EmptyTradeSlotCell(TestElementServices.For(windowService, fontService)));
@@ -516,7 +515,7 @@ public sealed class TradeWindowTests
         var (tradeWindow, componentManager, mapViewState) = Build();
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         // ShopItemStackCell too -- mapViewState.OpenShopEntityId is already set (from Build()'s own
@@ -583,7 +582,7 @@ public sealed class TradeWindowTests
         var (tradeWindow, componentManager, mapViewState) = Build();
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<ShopItemStackCell>(() => new ShopItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));

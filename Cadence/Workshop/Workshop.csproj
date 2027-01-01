@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cadence.Tests" />
     <InternalsVisibleTo Include="Workshop.Tests" />
   </ItemGroup>
 

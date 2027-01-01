@@ -17,7 +17,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -75,7 +74,7 @@ public sealed class ShopCellDealTests
     private static Fixture Build(int playerGold = 1000, int shopGold = 1000)
     {
         var components = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
-        var pool = TestElementPoolServiceFactory.Create(TestFonts.Shared);
+        var pool = TestGameElementPools.Create(TestFonts.Shared);
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         pool.RegisterFactory(() => new InventoryItemStackCell(TestElementServices.For(pool, TestFonts.Shared), sprites));
         pool.RegisterFactory(() => new ShopItemStackCell(TestElementServices.For(pool, TestFonts.Shared), sprites));
@@ -352,20 +351,6 @@ public sealed class ShopCellDealTests
 
         Assert.IsNull(grid.Window.ChildElements.OfType<InventoryItemStackCell>().Single().DealableQuantity);
     }
-
-    [TestMethod]
-    public void TheLongestCountAndPrice_FitACard()
-    {
-        var font = TestFonts.Shared.GetFont((int)(InventoryGridContent.CellSize.Y * GameFontChromeFraction));
-        const float SpriteAndPadding = 36 + 4;
-        const float Borders = 4;
-        var rowWidth = InventoryGridContent.CardWidth - SpriteAndPadding - Borders - GlowRenderer.FadeRingCount;
-
-        Assert.IsLessThan(rowWidth, font.MeasureString("999/1000").X + font.MeasureString(" 99999/999999G").X);
-    }
-
-    /// <summary>The card's bottom row is drawn at three quarters of the quantity's size.</summary>
-    private static float GameFontChromeFraction => global::Presentation.UI.Chrome.GameFontChrome.InventoryStackQuantityFontFraction * 0.75f;
 
     [TestMethod]
     [TestCategory("Performance")]

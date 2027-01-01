@@ -18,7 +18,6 @@ using Presentation.Input;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -91,7 +90,7 @@ public sealed class HotbarControllerTests
 
         var fontService = TestFonts.Shared;
         var hotbarContent = new HotbarContent(world, mapViewState, new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: menuCommands, inputActions: TestFrameKeys.DefaultGameActions);
-        var tooltipPool = TestElementPoolServiceFactory.Create(fontService);
+        var tooltipPool = TestGameElementPools.Create(fontService);
         tooltipPool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(tooltipPool, fontService)));
         var tooltipController = new TooltipController { ScreenBoundsOverrideForTests = new Rectangle(0, 0, 2000, 2000) };
         var popupLayers = new UiLayerStack();
@@ -262,7 +261,7 @@ public sealed class HotbarControllerTests
 
     private static (Window HotbarWindow, Point SlotCenter) HostHotbar(HotbarContent hotbarContent)
     {
-        var windowService = TestElementPoolServiceFactory.Create(TestFonts.Shared);
+        var windowService = TestGameElementPools.Create(TestFonts.Shared);
         var hotbarWindow = windowService.CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
@@ -578,7 +577,7 @@ public sealed class HotbarControllerTests
     public void TheMenuSidebarsSlots_AreTheHotbarsSlotSize()
     {
         var (parts, _) = BuildWithMenuCommandOn(HotkeySlot.Menu2, TestMenuCommandId);
-        var sidebarWindow = TestElementPoolServiceFactory.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions
+        var sidebarWindow = TestGameElementPools.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions { Size = HotbarContent.MenuSidebarSize, DisplayMode = ElementDisplayMode.Fixed },

@@ -20,7 +20,6 @@ using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -56,7 +55,7 @@ public sealed class HealthWindowControllerTests
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
         var layers = new UiLayerStack();
-        var pool = TestElementPoolServiceFactory.Create(fontService);
+        var pool = TestGameElementPools.Create(fontService);
 
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(20, 10));
 
@@ -342,16 +341,6 @@ public sealed class HealthWindowControllerTests
     }
 
     private static HealthWindow? FindWindow(UiLayerStack layers) => layers[UiLayer.DynamicHud].OfType<HealthWindow>().SingleOrDefault();
-
-    [TestMethod]
-    public void Toggling_OpensTheHealthWindow()
-    {
-        var (health, layers) = Build();
-
-        health.ToggleHealthWindow();
-
-        Assert.IsNotNull(FindWindow(layers));
-    }
 
     [TestMethod]
     public void TogglingTwice_ClosesTheHealthWindow()

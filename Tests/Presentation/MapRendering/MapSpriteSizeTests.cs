@@ -1,6 +1,5 @@
 using Game.Content;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 

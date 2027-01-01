@@ -21,7 +21,7 @@ public sealed class GlowsAreDrawnByElementStepsArchitectureTests
     {
         var callers = SourceFolders
             .SelectMany(static folder => Directory.EnumerateFiles(Path.Combine(TestRepository.Root, folder), "*.cs", SearchOption.AllDirectories))
-            .Where(static path => !IsBuildOutput(path) && File.ReadAllText(path).Contains("GlowRenderer.Draw(", StringComparison.Ordinal))
+            .Where(static path => !IsBuildOutputOrTests(path) && File.ReadAllText(path).Contains("GlowRenderer.Draw(", StringComparison.Ordinal))
             .Select(static path => Path.GetFileName(path))
             .Except(AllowedFiles)
             .ToArray();
@@ -29,6 +29,6 @@ public sealed class GlowsAreDrawnByElementStepsArchitectureTests
         Assert.IsEmpty(callers, $"Give the glow as an ElementHighlight or through SetGlow or SetOverlayGlow instead: {string.Join(", ", callers)}");
     }
 
-    private static bool IsBuildOutput(string path) =>
-        path.Split(Path.DirectorySeparatorChar) is var segments && (segments.Contains("bin") || segments.Contains("obj"));
+    private static bool IsBuildOutputOrTests(string path) =>
+        path.Split(Path.DirectorySeparatorChar) is var segments && (segments.Contains("bin") || segments.Contains("obj") || segments.Contains("Tests") || segments.Contains("Tests.Support"));
 }

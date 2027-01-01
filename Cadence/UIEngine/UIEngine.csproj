@@ -23,8 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Lets Tests exercise internal-scoped seams (e.g. UiInputController's testable
+    <!-- Lets the tests exercise internal-scoped seams (e.g. UiInputController's testable
          state-driven Update overload) without widening them to full public API. -->
+    <InternalsVisibleTo Include="Cadence.Tests" />
+    <InternalsVisibleTo Include="Cadence.Tests.Support" />
     <InternalsVisibleTo Include="Tests" />
     <InternalsVisibleTo Include="Workshop.Tests" />
   </ItemGroup>

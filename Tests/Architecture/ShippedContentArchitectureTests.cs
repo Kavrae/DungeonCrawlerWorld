@@ -7,13 +7,10 @@ public sealed class ShippedContentArchitectureTests
     private static readonly string[] MayReadShippedContent =
     [
         "Tests/Architecture/SpritesByGuidArchitectureTests.cs",
-        "Tests/EngineTests/SpriteManifestFormat/SpriteManifestFileTests.cs",
-        "Tests/EngineTests/SpriteManifestFormat/SpriteManifestFormatTests.cs",
+        "Tests/Fixtures/TestSprites.cs",
         "Tests/GameTests/Content/ShippedContentTests.cs",
-        "Tests/UIEngine/Rendering/SpriteManifestResolverTests.cs",
-        "Tests/UIEngine/Rendering/SpritePlacementMathTests.cs",
-        "Tests/UIEngine/TestSprites.cs",
-        "Workshop.Tests/Browsing/SpritesTabTests.cs",
+        "Tests/Presentation/Rendering/ShippedSpriteManifestTests.cs",
+        "Workshop.Tests/Browsing/GameSpritesTabTests.cs",
         "Workshop.Tests/Editing/ContentSessionTests.cs",
         "Workshop.Tests/Editing/RecordFoldersTests.cs",
     ];
@@ -24,7 +21,7 @@ public sealed class ShippedContentArchitectureTests
     [TestMethod]
     public void OnlyValidityChecks_ReadShippedContent()
     {
-        var readers = new[] { "Tests", "Workshop.Tests" }
+        var readers = new[] { "Tests", "Workshop.Tests", "Cadence/Tests", "Cadence/Tests.Support" }
             .SelectMany(static folder => Directory.EnumerateFiles(Path.Combine(TestRepository.Root, folder), "*.cs", SearchOption.AllDirectories))
             .Select(static path => (Path: Path.GetRelativePath(TestRepository.Root, path).Replace(Path.DirectorySeparatorChar, '/'), FullPath: path))
             .Where(static file => !file.Path.Split('/').Any(static segment => segment is "bin" or "obj") && !file.Path.EndsWith(nameof(ShippedContentArchitectureTests) + ".cs", StringComparison.Ordinal))

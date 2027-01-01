@@ -218,3 +218,5 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 
 - [Clean up unit tests](ImplementationNotes/tests.md)
 - [Test isolation](ImplementationNotes/tests.md)
+- [The engine's own tests](ImplementationNotes/tests.md) -- what is in Cadence/Tests, how tests that built a game were split
+- [Tests and UI sizes](ImplementationNotes/tests.md) -- why tests expect none, how that was checked, and which checks may still fail

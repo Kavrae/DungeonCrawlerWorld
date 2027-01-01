@@ -2,9 +2,9 @@
 using Game.Notifications;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Presentation.UI.Chrome;
 using UIEngine.Input;
 using Presentation.UI.Notifications;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -27,12 +27,15 @@ namespace Tests.Presentation;
 [DoNotParallelize]
 public sealed class NotificationCenterTests
 {
-    private static readonly Point FirstActiveNotificationTopLeft = new(200, 200);
+    private static Point FirstActiveNotificationTopLeft => new((int)NotificationChrome.ActiveNotificationBasePosition.X, (int)NotificationChrome.ActiveNotificationBasePosition.Y);
+
+    /// <summary>A point on the collapsed Folder's icon.</summary>
+    private static Point OnTheFolderIcon => new((int)NotificationChrome.FolderPosition.X + 5, (int)NotificationChrome.FolderPosition.Y + 5);
 
     private static ElementPoolService CreateWindowService()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         windowService.RegisterFactory<Folder>(() => new Folder(TestElementServices.For(windowService, fontService), new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver)));
         return windowService;
     }
@@ -132,7 +135,7 @@ public sealed class NotificationCenterTests
     private static (ElementPoolService WindowService, Func<Folder> GetFolder) CreateWindowServiceCapturingFolder()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         Folder? capturedFolder = null;
         windowService.RegisterFactory<Folder>(() =>
         {
@@ -152,7 +155,7 @@ public sealed class NotificationCenterTests
         var folder = getFolder();
 
         // Force-expand first -- proves the close itself re-collapses it, not that it just never opened.
-        folder.HandleClick(new Point(35, 35));
+        folder.HandleClick(OnTheFolderIcon);
         Assert.AreEqual(ElementDisplayMode.WrapContent, folder.DisplayMode);
 
         notificationCenter.CloseNotification(notificationId);
@@ -169,7 +172,7 @@ public sealed class NotificationCenterTests
         var activeId = notificationCenter.AddNotification(NotificationCategory.Quest, "Active", showImmediately: true);
         notificationCenter.AddNotification(NotificationCategory.Achievement, "Queued", showImmediately: false);
         var folder = getFolder();
-        folder.HandleClick(new Point(35, 35));
+        folder.HandleClick(OnTheFolderIcon);
 
         notificationCenter.CloseNotification(activeId);
 
@@ -210,7 +213,7 @@ public sealed class NotificationCenterTests
         var opened = new List<Window>();
         notificationCenter.ActiveNotificationOpened += opened.Add;
         var folder = getFolder();
-        folder.HandleClick(new Point(35, 35));
+        folder.HandleClick(OnTheFolderIcon);
         var questBadge = folder.ChildElements.OfType<TextWindow>().Single(badge => badge.OriginalText.StartsWith("Quest", StringComparison.Ordinal));
         var controller = new UiInputController(layers, new Vector2(2000, 2000), new PointerState(), [], []);
         var badgeCenter = questBadge.Rectangle.Center;
@@ -283,11 +286,11 @@ public sealed class NotificationCenterTests
         notificationCenter.AddNotification(NotificationCategory.Quest, "Explore the dungeon.", showImmediately: false);
 
         // The Folder starts collapsed (see Folder.Initialize) -- clicking anywhere within its
-        // small icon-sized header at HudChrome.Margin (30, 30) expands it, tiling the
+        // small icon-sized header expands it, tiling the
         // category badges vertically beneath. Only then does Quest's badge have a real,
         // clickable on-screen position -- read via WindowRectangle (its exact layout depends
         // on border/title-icon sizing) rather than hand-derived pixel math.
-        Assert.IsTrue(ClickDynamicHud(layers, new Point(30 + 5, 30 + 5)));
+        Assert.IsTrue(ClickDynamicHud(layers, OnTheFolderIcon));
 
         var questBadge = capturedBadges.Single(badge => badge.OriginalText == "Quest: 1");
         var handled = ClickDynamicHud(layers, questBadge.Rectangle.Center);
@@ -303,7 +306,7 @@ public sealed class NotificationCenterTests
         var layers = new UiLayerStack();
         _ = CreateNotificationCenter(windowService, layers);
 
-        Assert.IsTrue(ClickDynamicHud(layers, new Point(30 + 5, 30 + 5))); // expand the Folder
+        Assert.IsTrue(ClickDynamicHud(layers, OnTheFolderIcon)); // expand the Folder
         var questBadge = capturedBadges.Single(badge => badge.OriginalText == "Quest: 0");
         ClickDynamicHud(layers, questBadge.Rectangle.Center);
 
@@ -364,7 +367,7 @@ public sealed class NotificationCenterTests
         Window? popup = null;
         notificationCenter.ActiveNotificationOpened += window => popup = window;
         notificationCenter.AddNotification(NotificationCategory.Achievement, "First blood", showImmediately: true, achievement: AchievementDetails());
-        var menuWindow = TestElementPoolServiceFactory.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions());
+        var menuWindow = TestGameElementPools.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions());
         layers.Add(UiLayer.DynamicHud, menuWindow);
 
         layers.OpenMenuWindow(menuWindow);
@@ -418,7 +421,7 @@ public sealed class NotificationCenterTests
         // way to get real Button/ButtonRectangle references (needed to click precisely,
         // since a WrapContent popup's exact size depends on font metrics) without duplicating
         // Window's internal layout math in the test.
-        var windowService = TestElementPoolServiceFactory.Create(fontService, createTextWindow: pool =>
+        var windowService = TestGameElementPools.Create(fontService, createTextWindow: pool =>
         {
             var window = new TextWindow(TestElementServices.For(pool, fontService));
             capturedPopups.Add(window);
@@ -456,7 +459,7 @@ public sealed class NotificationCenterTests
     {
         var fontService = TestFonts.Shared;
         var capturedPopups = new List<TextWindow>();
-        var windowService = TestElementPoolServiceFactory.Create(fontService, createTextWindow: pool =>
+        var windowService = TestGameElementPools.Create(fontService, createTextWindow: pool =>
         {
             var window = new TextWindow(TestElementServices.For(pool, fontService));
             capturedPopups.Add(window);
@@ -691,7 +694,7 @@ public sealed class NotificationCenterTests
     {
         var fontService = TestFonts.Shared;
         var capturedTextWindows = new List<TextWindow>();
-        var windowService = TestElementPoolServiceFactory.Create(fontService, createTextWindow: pool =>
+        var windowService = TestGameElementPools.Create(fontService, createTextWindow: pool =>
         {
             var window = new TextWindow(TestElementServices.For(pool, fontService));
             capturedTextWindows.Add(window);

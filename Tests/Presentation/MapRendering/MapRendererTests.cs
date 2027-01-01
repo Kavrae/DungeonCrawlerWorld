@@ -7,9 +7,7 @@ using Game.Terrain;
 using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Tests.UIEngine.TileMaps;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 
 namespace Tests.Presentation.MapRendering;

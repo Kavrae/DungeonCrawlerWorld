@@ -17,7 +17,6 @@ using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -67,7 +66,7 @@ public sealed class ActivationRefusalCursorTests
         actionCatalog.Register(TestContent.Action(BuiltInActionIds.QuickAttack));
         var itemCatalog = new ItemCatalog();
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, actionCatalog, itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog,
             fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), ScreenSize, simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions);

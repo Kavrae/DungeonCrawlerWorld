@@ -36,7 +36,7 @@ public sealed class MapProjectionArchitectureTests
         var violations = new List<string>();
         foreach (var folder in SourceFolders)
         {
-            foreach (var sourceFile in Directory.EnumerateFiles(Path.Combine(repositoryRoot, folder), "*.cs", SearchOption.AllDirectories).Where(static path => !IsBuildOutput(path)))
+            foreach (var sourceFile in Directory.EnumerateFiles(Path.Combine(repositoryRoot, folder), "*.cs", SearchOption.AllDirectories).Where(static path => !IsBuildOutputOrTests(path)))
             {
                 var relativePath = Path.GetRelativePath(repositoryRoot, sourceFile);
                 if (string.Equals(relativePath, GameChoiceFile, StringComparison.OrdinalIgnoreCase) || ProjectionNames.Any(name => string.Equals(Path.GetFileNameWithoutExtension(sourceFile), name, StringComparison.Ordinal)))
@@ -72,6 +72,6 @@ public sealed class MapProjectionArchitectureTests
     private static bool NamesAConcreteProjection(string line) =>
         !line.TrimStart().StartsWith("//", StringComparison.Ordinal) && ProjectionNameRegex.IsMatch(line);
 
-    private static bool IsBuildOutput(string path) =>
-        path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(static segment => segment is "bin" or "obj");
+    private static bool IsBuildOutputOrTests(string path) =>
+        path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(static segment => segment is "bin" or "obj" or "Tests" or "Tests.Support");
 }

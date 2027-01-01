@@ -20,7 +20,6 @@ using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Fonts;
 using UIEngine.Input;
 using UIEngine.Rendering;
@@ -54,7 +53,7 @@ public sealed class UiInputControllerTests
     private static MouseState MouseAtWithRightButton(int x, int y, ButtonState rightButton) =>
         new(x, y, 0, ButtonState.Released, ButtonState.Released, rightButton, ButtonState.Released, ButtonState.Released);
 
-    private static ElementPoolService CreateWindowService() => TestElementPoolServiceFactory.Create(TestFonts.Shared);
+    private static ElementPoolService CreateWindowService() => TestGameElementPools.Create(TestFonts.Shared);
 
     /// <summary>
     /// Test-only convenience matching UiInputController's old four-list constructor shape --
@@ -1027,7 +1026,7 @@ public sealed class UiInputControllerTests
         });
         parent.Initialize();
 
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < 10; index++)
         {
             var child = windowService.CreateElement<TextWindow>(parent, new ElementOptions
             {
@@ -1060,7 +1059,7 @@ public sealed class UiInputControllerTests
     public void RightMouseDrag_ReportsTotalDeltaSinceStart_ToTheWindowUnderTheCursor()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1083,7 +1082,7 @@ public sealed class UiInputControllerTests
     public void RightMouseDrag_ReleasingThenPressingAgain_StartsAFreshDrag()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1107,7 +1106,7 @@ public sealed class UiInputControllerTests
     public void RightMouseDrag_Releasing_FiresDragEndOnce()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1127,7 +1126,7 @@ public sealed class UiInputControllerTests
     public void RightMouseClick_NoMovement_FiresRightClickTapInsteadOfDragEnd()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1145,7 +1144,7 @@ public sealed class UiInputControllerTests
     {
         var fontService = TestFonts.Shared;
         ContextMenuController contextMenuController = null!;
-        var windowService = TestElementPoolServiceFactory.Create(fontService, createTextBox: pool => new TextBox(TestElementServices.For(pool, fontService), null, contextMenuController));
+        var windowService = TestGameElementPools.Create(fontService, createTextBox: pool => new TextBox(TestElementServices.For(pool, fontService), null, contextMenuController));
         var layers = new UiLayerStack();
 
         contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, layers);
@@ -1194,7 +1193,7 @@ public sealed class UiInputControllerTests
     public void ClickSubmenuOption_ThenClickItsOption_InvokesTheSubmenuOption()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var layers = new UiLayerStack();
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, layers);
         var controller = TestUiInputController.Create(layers, LargeScreenSize, NewComponentManager(), TestPlayerQuery.NoPlayer, new EventBus(), new ItemCatalog(), contextMenuController: contextMenuController);
@@ -1234,7 +1233,7 @@ public sealed class UiInputControllerTests
     {
         var fontService = TestFonts.Shared;
         ContextMenuController contextMenuController = null!;
-        var windowService = TestElementPoolServiceFactory.Create(fontService, createTextBox: pool => new TextBox(TestElementServices.For(pool, fontService), null, contextMenuController));
+        var windowService = TestGameElementPools.Create(fontService, createTextBox: pool => new TextBox(TestElementServices.For(pool, fontService), null, contextMenuController));
         var layers = new UiLayerStack();
 
         contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(windowService, layers);
@@ -1288,7 +1287,7 @@ public sealed class UiInputControllerTests
     public void RightMouseClick_MovementBelowTapThreshold_StillFiresRightClickTap()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1307,7 +1306,7 @@ public sealed class UiInputControllerTests
     public void RightMouseDrag_MovementPastTapThreshold_FiresDragEndNotRightClickTap()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1326,7 +1325,7 @@ public sealed class UiInputControllerTests
     public void RightMouseDrag_WandersPastThresholdThenBackToStart_StillFiresDragEndNotRightClickTap()
     {
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var window = CreateRightDragSpyWindow(windowService, fontService, new Vector2(0, 0));
         var controller = CreateController([window], [], [], [], LargeScreenSize);
 
@@ -1894,25 +1893,7 @@ public sealed class UiInputControllerTests
 
     /// <summary>Holding Escape past EscapeHoldCloseAllFrames closes every closeable DynamicHUD window at once, not just the topmost -- the escape hatch for a player buried under several popups at once.</summary>
     [TestMethod]
-    public void HandleEscape_HeldPastThreshold_ClosesEveryClosableDynamicHudWindow()
-    {
-        var windowService = CreateWindowService();
-        var back = CreateRootWindowWithCloseButton(windowService, new Vector2(0, 0));
-        var front = CreateRootWindowWithCloseButton(windowService, new Vector2(300, 0));
-        var controller = CreateController([], [], [back, front], [], LargeScreenSize);
-
-        // 40 frames (~0.67s at 60fps) is comfortably past the 0.5s hold threshold.
-        for (var frame = 0; frame < 40; frame++)
-        {
-            controller.Update(new KeyboardState(Keys.Escape), MouseAt(0, 0, ButtonState.Released));
-        }
-
-        Assert.IsFalse(front.IsVisible);
-        Assert.IsFalse(back.IsVisible);
-    }
-
-    [TestMethod]
-    public void HandleEscape_HeldPastThreshold_ClosesWindowsThatStayOpenThroughInput()
+    public void HandleEscape_HeldPastThreshold_ClosesEveryClosableWindow_EvenOnesThatStayOpenThroughInput()
     {
         var windowService = CreateWindowService();
         var back = CreateRootWindowWithCloseButton(windowService, new Vector2(0, 0));
@@ -2207,7 +2188,7 @@ public sealed class UiInputControllerTests
         var stackInstanceId = InventoryActions.AddItem(componentManager, playerEntityId, itemId, quantity: 1);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver)));
 
         var cell = windowService.CreateElement<InventoryItemStackCell>(null, new ElementOptions
@@ -2248,7 +2229,7 @@ public sealed class UiInputControllerTests
         var stackInstanceId = InventoryActions.AddItem(componentManager, corpseEntityId, itemId, quantity: 1);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver)));
 
         var cell = windowService.CreateElement<InventoryItemStackCell>(null, new ElementOptions
@@ -2483,7 +2464,7 @@ public sealed class UiInputControllerTests
         InventoryActions.AddItem(componentManager, sourceEntityId, itemId, quantity: 1);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(windowService, fontService)));
@@ -2528,7 +2509,7 @@ public sealed class UiInputControllerTests
         var corpseStackInstanceId = InventoryActions.AddItem(componentManager, corpseEntityId, itemId, quantity: 2);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(windowService, fontService)));
@@ -2830,7 +2811,7 @@ public sealed class UiInputControllerTests
         componentManager.Merge(playerEntityId, new Game.Modules.Currency.Components.CurrencyComponent(gold: 0, credits: 0));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<ShopItemStackCell>(() => new ShopItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
@@ -2998,7 +2979,7 @@ public sealed class UiInputControllerTests
         componentManager.Merge(tradeShopEntityId, new Game.Modules.Currency.Components.CurrencyComponent(gold: 0, credits: 0));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<ShopItemStackCell>(() => new ShopItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
@@ -3386,7 +3367,7 @@ public sealed class UiInputControllerTests
         componentManager.Merge(tradeShopEntityId, new Game.Modules.Currency.Components.CurrencyComponent(gold: 0, credits: 0));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<CurrencyElement>(() => new CurrencyElement(TestElementServices.For(windowService, fontService), spriteSheetService));
 
@@ -3572,7 +3553,7 @@ public sealed class UiInputControllerTests
         InventoryActions.AddItem(componentManager, sourceEntityId, itemId, quantity: 1);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<GridControl>(() => new GridControl(TestElementServices.For(windowService, fontService)));
@@ -3677,7 +3658,7 @@ public sealed class UiInputControllerTests
             Activator: new DirectAction(new TargetingSpec(TargetShape.SingleTarget, MaximumRange: 1), new ActionTiming(ActionTimingCategory.Immediate, ActionLockFrames: 30, CooldownFrames: null))));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
 
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, new ItemCatalog(), world), TestActionStateViews.Over(componentManager, actionCatalog), new HotkeyBindingCommands(componentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(componentManager, actionCatalog)), new ItemCatalog(),

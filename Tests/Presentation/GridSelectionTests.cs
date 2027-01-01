@@ -13,7 +13,6 @@ using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -49,7 +48,7 @@ public sealed class GridSelectionTests
     public GridSelectionTests()
     {
         var fonts = TestFonts.Shared;
-        _pool = TestElementPoolServiceFactory.Create(fonts);
+        _pool = TestGameElementPools.Create(fonts);
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         _pool.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(_pool, fonts), sprites));
         _pool.RegisterFactory<ShopItemStackCell>(() => new ShopItemStackCell(TestElementServices.For(_pool, fonts), sprites));

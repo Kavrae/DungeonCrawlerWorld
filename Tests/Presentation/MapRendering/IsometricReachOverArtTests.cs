@@ -120,9 +120,9 @@ public sealed class IsometricReachOverArtTests
 
     private static List<PlacedArt> PixelCrawlerCreatures()
     {
-        var sheets = Tests.UIEngine.TestSprites.Sheets;
+        var sheets = TestSprites.Sheets;
         var creatures = new List<PlacedArt>();
-        foreach (var entry in SpriteManifest.ReadEntries(Tests.UIEngine.TestSprites.ManifestPath))
+        foreach (var entry in SpriteManifest.ReadEntries(TestSprites.ManifestPath))
         {
             foreach (var cell in entry.Face.Cells.OfType<SpriteManifestCell>())
             {

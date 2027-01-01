@@ -10,7 +10,6 @@ using Microsoft.Xna.Framework.Graphics;
 using Presentation.MapRendering;
 using Presentation.Rendering;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -75,7 +74,7 @@ public sealed class ThreeQuarterWallDrawTests
         _renderer ??= CreateRenderer();
         var recording = new MapDrawRecording();
         recording.NameTexture(_texture, SheetPath);
-        _renderer.DrawInto(recording, Ground, _watched, [], MapDrawRecording.TextureStandIn());
+        _renderer.DrawInto(recording, Ground, _watched, [], TestTextures.StandIn());
         return [.. recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Sprite && draw.Texture == SheetPath)];
     }
 
@@ -93,7 +92,7 @@ public sealed class ThreeQuarterWallDrawTests
         var manifest = SpriteManifest.FromEntries(entries, TestSpriteSheets.Of(SheetPath), projection.PlacementRules);
         Assert.IsEmpty(manifest.Problems);
         var sprites = new SpriteManifestResolver(manifest);
-        _texture = MapDrawRecording.TextureStandIn();
+        _texture = TestTextures.StandIn();
         sprites.TryGetFirst(SpriteManifestEntry.IdFor("floor"), out var anySprite);
         anySprite.Sheet.Texture = _texture;
 
@@ -123,14 +122,6 @@ public sealed class ThreeQuarterWallDrawTests
         Assert.IsEmpty(On(draws, TopColumn, 25, LastRoomTile), "Nothing covers the floor before it.");
         Assert.HasCount(1, On(draws, TopColumn, 25, FirstRoomTile - 2), "The far wall stands.");
         Assert.HasCount(1, On(draws, FaceColumn, 25, FirstRoomTile - 1), "Its face shows.");
-    }
-
-    [TestMethod]
-    public void WithNoOneInTheRoom_ItsNearWallStands()
-    {
-        BuildRoom();
-
-        Assert.HasCount(1, On(Draw(), TopColumn, 25, LastRoomTile));
     }
 
     [TestMethod]

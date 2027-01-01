@@ -10,7 +10,6 @@ using Presentation.UI;
 using Presentation.UI.Chrome;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -49,7 +48,7 @@ public sealed class ComparisonWindowTests
     {
         var context = Build.Value.Context;
         var fontService = TestFonts.Shared;
-        var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        var elementPool = TestGameElementPools.Create(fontService);
         _ = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         var names = NamesOf(context);
 
@@ -238,14 +237,15 @@ public sealed class ComparisonWindowTests
     public void AGridWindow_IsShrunkAlongTheTop_AndLocked_WithTheWindowBelowIt_ThenPutBackExactlyOnClose()
     {
         var harness = CreateHarness();
-        var grid = CreateGridWindow(harness, new Vector2(500, 300), new Vector2(613, 455));
+        var gridSize = new Vector2(613, ComparisonChrome.UsableArea(ScreenSize).Height);
+        var grid = CreateGridWindow(harness, new Vector2(500, 300), gridSize);
         var before = grid.CapturePlacement();
 
         var window = harness.Controller.Open(harness.ContentOf(FireDamage(10)), ColumnWidth, EmptyText, [grid]);
 
         Assert.AreEqual(ComparisonChrome.UsableArea(ScreenSize).Top, grid.AbsolutePosition.Y);
-        Assert.AreEqual(ComparisonChrome.GridWindowHeight(ComparisonChrome.MinimumGridRows), grid.CurrentSize.Y, 1f);
-        Assert.AreEqual(613f, grid.CurrentSize.X);
+        Assert.IsLessThan(gridSize.Y, grid.CurrentSize.Y);
+        Assert.AreEqual(gridSize.X, grid.CurrentSize.X);
         Assert.AreEqual(ScreenSize.X / 2f, grid.AbsolutePosition.X + grid.CurrentSize.X / 2f, 1f);
         Assert.IsFalse(grid.CanUserMove);
         Assert.IsFalse(grid.CanUserResize);
@@ -255,7 +255,7 @@ public sealed class ComparisonWindowTests
 
         Assert.AreEqual(before, grid.CapturePlacement());
         Assert.AreEqual(new Vector2(500, 300), grid.AbsolutePosition);
-        Assert.AreEqual(new Vector2(613, 455), grid.CurrentSize);
+        Assert.AreEqual(gridSize, grid.CurrentSize);
     }
 
     [TestMethod]

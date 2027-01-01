@@ -12,7 +12,6 @@ using Game.Views;
 using Presentation.UI;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -33,7 +32,7 @@ public sealed class DetailsWindowsTests
     {
         var context = Build.Value.Context;
         var fontService = TestFonts.Shared;
-        var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        var elementPool = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         var actionStateView = TestActionStateViews.Over(Build.Value.EcsContext.ComponentManager, context.Actions, context.Items);
 

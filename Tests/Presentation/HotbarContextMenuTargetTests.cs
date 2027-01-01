@@ -10,7 +10,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -42,7 +41,7 @@ public sealed class HotbarContextMenuTargetTests
         componentManager.Merge(PlayerEntityId, new ItemHotkeyBindingComponent(HotkeySlot.Slot2, boundStack));
 
         var fontService = TestFonts.Shared;
-        var pool = TestElementPoolServiceFactory.Create(fontService);
+        var pool = TestGameElementPools.Create(fontService);
         var contextMenus = TestElementPoolServiceFactory.CreateContextMenuController(pool, new UiLayerStack());
         var hotbar = new HotbarContent(world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, itemCatalog, world), TestActionStateViews.Over(componentManager, new ActionCatalog(), itemCatalog), new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager)), itemCatalog, fontService, new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver), new Vector2(1920, 1080), simulationClock: new SimulationClock(), menuCommands: new MenuCommandCatalog(), inputActions: TestFrameKeys.DefaultGameActions, contextMenus: contextMenus);
         return new Fixture(hotbar, contextMenus, pool, boundStack, otherStack);

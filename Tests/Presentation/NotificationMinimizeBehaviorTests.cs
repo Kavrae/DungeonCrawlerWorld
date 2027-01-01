@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 using Presentation.UI.Notifications;
-using Tests.UIEngine;
 using UIEngine.UI;
 
 namespace Tests.Presentation;
@@ -16,7 +15,7 @@ namespace Tests.Presentation;
 [DoNotParallelize]
 public sealed class NotificationMinimizeBehaviorTests
 {
-    private static ElementPoolService CreateWindowService() => TestElementPoolServiceFactory.Create(TestFonts.Shared);
+    private static ElementPoolService CreateWindowService() => TestGameElementPools.Create(TestFonts.Shared);
 
     private static Window CreateWindowWithCloseAndNotificationMinimize(ElementPoolService windowService, Action onMinimize)
     {

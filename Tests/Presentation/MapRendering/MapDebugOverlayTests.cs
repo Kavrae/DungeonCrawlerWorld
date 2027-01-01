@@ -8,7 +8,6 @@ using Game.World;
 using Microsoft.Xna.Framework;
 using Presentation.Input;
 using Presentation.MapRendering;
-using Tests.UIEngine.TileMaps;
 using UIEngine.TileMaps;
 
 namespace Tests.Presentation.MapRendering;

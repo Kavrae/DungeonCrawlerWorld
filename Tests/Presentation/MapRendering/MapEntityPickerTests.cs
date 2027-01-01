@@ -10,7 +10,6 @@ using Presentation.MapRendering;
 using Presentation.Rendering;
 using Presentation.UI.ColorPalettes;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -65,7 +64,7 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
         var manifest = SpriteManifest.FromEntries([Entry("floor", 0), Entry("creature", CreatureColumn), Entry("player", PlayerColumn), tall, wide], TestSpriteSheets.Of(SheetPath), projection.PlacementRules);
         Assert.IsEmpty(manifest.Problems);
         var sprites = new SpriteManifestResolver(manifest);
-        _texture = MapDrawRecording.TextureStandIn();
+        _texture = TestTextures.StandIn();
         sprites.TryGetFirst(SpriteManifestEntry.IdFor("floor"), out var anySprite);
         anySprite.Sheet.Texture = _texture;
 
@@ -82,7 +81,7 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
         var recording = new MapDrawRecording();
         var renderer = Renderer;
         recording.NameTexture(_texture, SheetPath);
-        renderer.DrawInto(recording, Ground, [.. watched], [], MapDrawRecording.TextureStandIn());
+        renderer.DrawInto(recording, Ground, [.. watched], [], TestTextures.StandIn());
         return [.. recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Sprite && draw.Texture == SheetPath && ColumnOf(draw) != 0)];
     }
 
@@ -242,7 +241,7 @@ public abstract class MapEntityPickerTests(ITileProjection projection)
     {
         var item = AddItem(25, 25, sprite: null);
         var recording = new MapDrawRecording();
-        Renderer.DrawInto(recording, Ground, [], [], MapDrawRecording.TextureStandIn());
+        Renderer.DrawInto(recording, Ground, [], [], TestTextures.StandIn());
 
         Assert.IsTrue(recording.Draws.Any(static draw => draw.Kind == RecordedDrawKind.Text && draw.Text == "!"));
         Assert.IsTrue(TryPick(ScreenPointOf(25.8f, 25.8f), out var pick));

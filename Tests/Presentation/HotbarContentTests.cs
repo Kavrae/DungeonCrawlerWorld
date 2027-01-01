@@ -11,9 +11,9 @@ using Microsoft.Xna.Framework;
 using Presentation.Input;
 using Presentation.Input.DragDrop;
 using Presentation.UI;
+using Presentation.UI.Chrome;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -42,11 +42,9 @@ public sealed class HotbarContentTests
         // Default 10 unlocked Expansion slots (no HotkeyExpansionUnlockComponent registered on
         // the player -- see HotbarContent.GetUnlockedExpansionSlots' fallback) -- 2 rows visible.
         // Width: Base (3 slots) + gap + Utility (1 slot) + gap + Expansion (5-wide, always
-        // full width regardless of row count). Height: 2 Expansion rows. SlotGap (1) and
-        // GroupGap (10) are HotbarContent's own private constants, duplicated here rather than
-        // exposed publicly just for this test -- keep in sync if those ever change.
-        const float slotGap = 1f;
-        const float groupGap = 10f;
+        // full width regardless of row count). Height: 2 Expansion rows.
+        var slotGap = HotbarChrome.SlotGap;
+        var groupGap = HotbarChrome.GroupGap;
 
         var (hotbar, _) = Build();
         var slotSize = HotbarContent.SlotSize;
@@ -70,7 +68,7 @@ public sealed class HotbarContentTests
 
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
 
         var hotbar = new HotbarContent(
             world, new MapViewState(), new HotkeyBindingView(componentManager), new InventoryView(componentManager, new ItemCatalog(), world), TestActionStateViews.Over(componentManager), new HotkeyBindingCommands(componentManager, new ItemCatalog(), new EventBus(), TestActionStateViews.EntityActions(componentManager, actionCatalog)), new ItemCatalog(),
@@ -113,7 +111,7 @@ public sealed class HotbarContentTests
 
         Assert.AreEqual(defaultAttack.X, utility.X);
         Assert.AreEqual(0, defaultAttack.Y);
-        Assert.AreEqual(HotbarContent.SlotSize.Y + 1f, utility.Y, 1f);
+        Assert.AreEqual(HotbarContent.SlotSize.Y + HotbarChrome.SlotGap, utility.Y, 1f);
         Assert.IsLessThan(defaultAttack.Left, hotbar.GetSlotBounds(HotkeySlot.Base3).Right);
         Assert.IsLessThan(hotbar.GetSlotBounds(HotkeySlot.Slot1).Left, defaultAttack.Right);
     }

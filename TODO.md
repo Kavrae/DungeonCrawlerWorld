@@ -4879,20 +4879,6 @@ navigating to the advertised URL (typed or via an in-show QR code) is the payoff
 deliverables (the site itself, and the in-show ad segment) -- the site has no dependency on the game
 engine at all.
 
-#### Engine tests in a project of their own
-
-The repository puts the engine (Engine, UIEngine, SpriteFormat, the IDE shell library) under
-its own root folder, reusable by another game, and the game under another. It splits the tests only into the game's
-(`Tests`) and the IDE's (`Workshop.Tests`). Engine and UIEngine tests still live in `Tests`, beside the game's, so the
-engine can't be taken to another game together with its tests.
-- Move the engine's tests (`Tests/Engine`, `Tests/UIEngine`, the SpriteFormat tests, and the IDE shell library's tests
-  out of `Workshop.Tests`) into a test project under the engine root that references nothing from the game.
-- The hard part is tests that build a real game to exercise engine code (module ordering through the built-ins, pools
-  registered by `BuiltInTestComponents`). Each one either moves to fixtures of the engine's own or stays with the game's
-  tests as an integration test.
-- An architecture test then holds the engine's test project to the same rule as the engine: no reference under the game
-  root.
-
 #### A minimal second game on Cadence
 
 Cadence is meant to serve another game, but only this one has been built on it, so what it lacks is a guess. A very small
@@ -4903,8 +4889,8 @@ sample would find out: one room, a player who walks, one creature, one window, i
   streamed (`ProcessingTierResolver`, `NeighborhoodStreamer`, both in Game).
 - **Write each gap down first, then decide** whether it moves to Cadence or is really this game's. Moving code for a sample
   alone is the thing to avoid.
-- **Afterwards** it is the engine's working example, a build check, and a place for "Engine tests in a project of their
-  own" (above) to get fixtures.
+- **Afterwards** it is the engine's working example, a build check, and a place for the engine's tests (`Cadence/Tests`) to
+  get fixtures.
 
 **Engine reference:** Bevy's repository keeps a large set of small examples that are built in its CI, so a broken API shows
 at once. Godot and Unreal ship demo projects and templates that new games start from.

@@ -18,7 +18,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -49,7 +48,7 @@ public sealed class ToggleItemPresentationTests
         /// <summary>Opens a menu window, as the Inventory and Actions windows are: from then on the game runs no frames.</summary>
         public void OpenMenuWindow()
         {
-            var window = TestElementPoolServiceFactory.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions());
+            var window = TestGameElementPools.Create(TestFonts.Shared).CreateElement<Window>(null, new ElementOptions());
             Layers.Add(UiLayer.DynamicHud, window);
             Layers.OpenMenuWindow(window);
         }
@@ -462,7 +461,7 @@ public sealed class ToggleItemPresentationTests
         componentManager.Merge(GridPlayerEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: unlockedAtFrame));
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(windowService, fontService)));

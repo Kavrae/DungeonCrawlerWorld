@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    What the test projects share: the one font service, waits, repository paths, and the serial resources the CAD0004
-    analyzer enforces. It references no IDE project, so Tests can use it and WorkshopArchitectureTests still holds.
+    What this game's test projects share beyond the engine's Cadence.Tests.Support, which it passes on: the test master
+    and where the shipped content is. It references no IDE project, so Tests can use it and WorkshopArchitectureTests
+    still holds.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,10 +14,6 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="MSTest.TestFramework" Version="4.0.1" />
-  </ItemGroup>
-
   <!-- The tests' own master content (TestMaster.cs), copied to every test project's output. -->
   <ItemGroup>
     <None Update="TestMaster\**\*">
@@ -25,8 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Cadence\Engine\Engine.csproj" />
-    <ProjectReference Include="..\Cadence\UIEngine\UIEngine.csproj" />
+    <ProjectReference Include="..\Cadence\Tests.Support\Cadence.Tests.Support.csproj" />
   </ItemGroup>
 
 </Project>

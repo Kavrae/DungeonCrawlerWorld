@@ -9,17 +9,17 @@ public sealed partial class TestIsolationArchitectureTests
 {
     private const string ThisFile = "Tests/Architecture/TestIsolationArchitectureTests.cs";
 
-    private static readonly string[] TestProjectFolders = ["Tests", "Workshop.Tests", "Analyzers.Tests", "Tests.Support"];
+    private static readonly string[] TestProjectFolders = ["Tests", "Workshop.Tests", "Analyzers.Tests", "Tests.Support", "Cadence/Tests", "Cadence/Tests.Support"];
 
     private static readonly Dictionary<string, (int Count, string Reason)> AllowedSleeps = new()
     {
-        ["Tests/EngineTests/Diagnostics/FrameCostNestingTests.cs"] = (6, "Frame cost windows close on real time."),
-        ["Tests/EngineTests/Diagnostics/StartupProfilerTests.cs"] = (2, "Startup windows close on real time."),
+        ["Cadence/Tests/EngineTests/Diagnostics/FrameCostNestingTests.cs"] = (6, "Frame cost windows close on real time."),
+        ["Cadence/Tests/EngineTests/Diagnostics/StartupProfilerTests.cs"] = (2, "Startup windows close on real time."),
     };
 
     private static readonly Dictionary<string, (int Count, string Reason)> AllowedMachinePaths = new()
     {
-        ["Tests/Architecture/RepositoryProjects.cs"] = (1, "Skips the Log folder when listing project files."),
+        ["Cadence/Tests.Support/RepositoryProjects.cs"] = (1, "Skips the Log folder when listing project files."),
         ["Tests/GameTests/Bootstrap/ModContentTests.cs"] = (2, "Checks where the player folders are, reading nothing in them."),
     };
 

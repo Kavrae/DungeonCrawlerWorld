@@ -31,7 +31,6 @@ using Presentation.UI.Inventory;
 using Presentation.UI.Looting;
 using Presentation.UI.Shops;
 using Presentation.UI.Trade;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -76,7 +75,7 @@ public sealed class ItemWindowCoordinatorTests
 
         var fontService = TestFonts.Shared;
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
-        var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        var elementPool = TestGameElementPools.Create(fontService);
         elementPool.RegisterFactory(() => new NumericField(TestElementServices.For(elementPool, fontService)));
         elementPool.RegisterFactory(() => new NumberEntryPopup(TestElementServices.For(elementPool, fontService)));
         var layers = new UiLayerStack();
@@ -785,28 +784,39 @@ public sealed class ItemWindowCoordinatorTests
         inventoryCardViewSwitch.HandleClick(inventoryCardViewSwitch.Rectangle.Center);
         window.Update(new GameTime());
 
-        Assert.AreEqual(SquaresWide(11), grid.CurrentSize.X, "As many squares as fit two cards' width.");
+        var squares = grid.ChildElements.OfType<InventoryItemStackCell>().First().CurrentSize.X;
+        var columns = (int)((grid.CurrentSize.X + InventoryGridContent.CellGap) / (squares + InventoryGridContent.CellGap));
+        Assert.AreEqual(SquaresWide(columns), grid.CurrentSize.X);
+        Assert.IsLessThanOrEqualTo(CardsWide(2), grid.CurrentSize.X);
+        Assert.IsGreaterThan(CardsWide(2), SquaresWide(columns + 1), "As many squares as fit two cards' width.");
         Assert.AreEqual(widthBefore, window.CurrentSize.X);
         Assert.IsFalse(grid.ChildElements.OfType<ShopItemStackCell>().Any());
     }
 
     [TestMethod]
-    public void TheInventoryWindow_HoldsTwentyFourSquaresOrFourCardsARow_EvenWithItsScrollbarShowing()
+    public void TheInventoryWindow_HoldsAsManySquaresOrCardsARowAsFitBesideItsScrollbar()
     {
         var harness = Build();
-        AddDifferentItems(harness, 120, PlayerEntityId);
+        AddDifferentItems(harness, 600, PlayerEntityId);
         harness.Coordinator.Inventory.OpenInventoryWindow();
         var inventoryWindow = harness.Coordinator.Inventory.PlayerInventoryWindow!;
-        int CellsInFirstRow() => SelfAndDescendants(inventoryWindow).OfType<InventoryItemStackCell>().Count(cell => cell.RelativePosition.Y == 0);
+        void AssertFirstRowIsFull(Func<int, float> widthOf)
+        {
+            var grid = SelfAndDescendants(inventoryWindow).Single(element => element.ChildElements.OfType<InventoryItemStackCell>().Any());
+            var cellCount = grid.ChildElements.OfType<InventoryItemStackCell>().Count(cell => cell.RelativePosition.Y == 0);
+            var roomBesideTheScrollbar = SelfAndDescendants(inventoryWindow).Single(element => element.ShowVerticalScrollbar).ContentSize.X;
+            Assert.IsLessThanOrEqualTo(roomBesideTheScrollbar, widthOf(cellCount));
+            Assert.IsGreaterThan(roomBesideTheScrollbar, widthOf(cellCount + 1));
+        }
 
         inventoryWindow.Update(new GameTime());
         Assert.AreEqual(InventoryChrome.WindowWidth, inventoryWindow.CurrentSize.X);
-        Assert.AreEqual(24, CellsInFirstRow());
+        AssertFirstRowIsFull(SquaresWide);
 
         var cardViewSwitch = InventoryCardViewSwitch(inventoryWindow);
         cardViewSwitch.HandleClick(cardViewSwitch.Rectangle.Center);
         inventoryWindow.Update(new GameTime());
-        Assert.AreEqual(4, CellsInFirstRow());
+        AssertFirstRowIsFull(CardsWide);
     }
 
     [TestMethod]
@@ -1092,11 +1102,17 @@ public sealed class ItemWindowCoordinatorTests
     public void ATrade_NarrowsTheInventorySoNothingCoversIt_AndItOpensAtItsUsualWidthAfter()
     {
         var harness = Build();
-        harness.MapWindow.SetSize(new Vector2(1600, 900));
+        harness.MapWindow.SetSize(new Vector2(4000, 2000));
+        var (roomyShopWindow, _) = OpenShop(harness);
+        var tradeAndShopWidth = roomyShopWindow.CurrentSize.X + harness.Layers[UiLayer.DynamicHud].OfType<global::Presentation.UI.Trade.TradeWindow>().Single().CurrentSize.X;
+        roomyShopWindow.Close();
+        harness.MapWindow.SetSize(new Vector2(InventoryChrome.WindowWidth + tradeAndShopWidth, 2000));
+
         OpenShop(harness);
         var tradeWindow = harness.Layers[UiLayer.DynamicHud].OfType<global::Presentation.UI.Trade.TradeWindow>().Single();
         var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
 
+        Assert.IsLessThan(InventoryChrome.WindowWidth, inventory.CurrentSize.X);
         Assert.IsLessThanOrEqualTo(tradeWindow.AbsolutePosition.X, inventory.AbsolutePosition.X + inventory.CurrentSize.X);
 
         tradeWindow.Close();
@@ -1174,6 +1190,7 @@ public sealed class ItemWindowCoordinatorTests
     public void ItemDetails_OpensBelowAndRightOfTheCursor_WithNoTitleBar()
     {
         var harness = Build();
+        harness.MapWindow.SetSize(new Vector2(4000, 4000));
         harness.PointerState.CursorPosition = new Point(300, 200);
 
         var window = OpenItemDetailsOnAPlayerPotion(harness, out _);

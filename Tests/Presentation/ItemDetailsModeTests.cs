@@ -10,7 +10,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Details;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.UI;
 
 namespace Tests.Presentation;
@@ -280,7 +279,7 @@ public sealed class ItemDetailsModeTests
     {
         var context = Build.Value.Context;
         var fontService = TestFonts.Shared;
-        var elementPool = TestElementPoolServiceFactory.Create(fontService);
+        var elementPool = TestGameElementPools.Create(fontService);
         var actionStateView = TestActionStateViews.Over(Build.Value.EcsContext.ComponentManager, context.Actions, context.Items);
         elementPool.RegisterFactory(() => new TextDivider(TestElementServices.For(elementPool, fontService)));
         elementPool.RegisterFactory(() => new global::Presentation.UI.Targeting.TargetSchematicElement(TestElementServices.For(elementPool, fontService)));

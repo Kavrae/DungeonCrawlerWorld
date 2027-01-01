@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 
@@ -14,7 +13,7 @@ public sealed class ScrollbarInputTests
     private static readonly Vector2 LargeScreenSize = new(2000, 2000);
     private const float RowHeight = 20f;
 
-    private static ElementPoolService CreateWindowService() => TestElementPoolServiceFactory.Create(TestFonts.Shared);
+    private static ElementPoolService CreateWindowService() => TestGameElementPools.Create(TestFonts.Shared);
 
     private static MouseState MouseAt(Point position, ButtonState leftButton) =>
         new(position.X, position.Y, 0, leftButton, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
@@ -279,7 +278,7 @@ public sealed class ScrollbarInputTests
         var column = CreateColumn(windowService, outer, Vector2.Zero, outer.ContentSize);
         var controller = CreateController(outer);
         var bar = column.VerticalScrollbarTrackRectangle;
-        var pointInResizeBand = new Point(outer.Rectangle.Right - 7, bar.Center.Y);
+        var pointInResizeBand = new Point(bar.Right - 1, bar.Center.Y);
         Assert.IsTrue(bar.Contains(pointInResizeBand), "Test setup: the point must be on the column's bar.");
         Assert.AreNotEqual(ResizeEdges.None, outer.GetResizeEdgesAt(pointInResizeBand), "Test setup: the point must be in the outer resize band.");
 
@@ -302,8 +301,9 @@ public sealed class ScrollbarInputTests
         outer.Initialize();
         var column = CreateColumn(windowService, outer, Vector2.Zero, outer.ContentSize);
         var controller = CreateController(outer);
-        var pointInCorner = new Point(outer.Rectangle.Right - 7, outer.Rectangle.Bottom - 7);
-        Assert.IsTrue(column.VerticalScrollbarTrackRectangle.Contains(pointInCorner), "Test setup: the point must be on the column's bar.");
+        var bar = column.VerticalScrollbarTrackRectangle;
+        var pointInCorner = new Point(bar.Right - 1, bar.Bottom - 1);
+        Assert.AreEqual(ResizeEdges.Right | ResizeEdges.Bottom, outer.GetResizeEdgesAt(pointInCorner), "Test setup: the point must be in the outer resize corner.");
 
         Press(controller, pointInCorner);
 

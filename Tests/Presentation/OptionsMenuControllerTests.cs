@@ -12,7 +12,6 @@ using Presentation.Settings;
 using Presentation.UI.Chrome;
 using Presentation.UI.Menus;
 using Presentation.UI.Options;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 

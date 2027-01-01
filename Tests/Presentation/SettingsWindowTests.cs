@@ -14,7 +14,6 @@ using Presentation.UI.ColorPalettes;
 using Presentation.UI.FloatingText;
 using Presentation.UI.Inventory;
 using Presentation.UI.Options;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;

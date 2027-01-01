@@ -13,7 +13,6 @@ using Presentation.Input.DragDrop;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -62,7 +61,7 @@ public sealed class HotbarBindingRulesTests
 
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(10, 10, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
-        var elementPoolService = TestElementPoolServiceFactory.Create(fontService);
+        var elementPoolService = TestGameElementPools.Create(fontService);
         var bindings = new HotkeyBindingView(componentManager);
         var commands = new HotkeyBindingCommands(componentManager, itemCatalog, new EventBus(), TestActionStateViews.EntityActions(componentManager));
         var mapViewState = new MapViewState { ReservedEntityIds = new Game.Floors.ReservedEntityIds(TradePlayerEntityId, TradeShopEntityId) };

@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The IDE's tests: Cadence Workshop's shell library, the game's Workshop executable and its Builders tabs. The game's
-    own tests are Tests.csproj; neither project references the other.
+    The game's IDE's tests: its Workshop executable and its Builders tabs. The shell library's own tests are
+    Cadence.Tests.csproj, whose content editing helpers are compiled in here too; the game's are Tests.csproj. None of the
+    three references another.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -36,7 +37,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Fixtures\Reports\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Cadence\Tests\WorkshopTests\Editing\EditingTestSchema.cs" Link="Editing\Shared\EditingTestSchema.cs" />
+    <Compile Include="..\Cadence\Tests\WorkshopTests\Editing\ContentInspectorTestKit.cs" Link="Editing\Shared\ContentInspectorTestKit.cs" />
+    <Compile Include="..\Cadence\Tests\WorkshopTests\Editing\ContentRecordDiffTestKit.cs" Link="Editing\Shared\ContentRecordDiffTestKit.cs" />
   </ItemGroup>
 
 </Project>

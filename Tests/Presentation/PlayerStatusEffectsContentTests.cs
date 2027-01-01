@@ -21,7 +21,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.Input;
 using UIEngine.UI;
@@ -44,7 +43,7 @@ public sealed class PlayerStatusEffectsContentTests
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
         var layers = new UiLayerStack();
-        var pool = TestElementPoolServiceFactory.Create(fontService);
+        var pool = TestGameElementPools.Create(fontService);
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(20, 10));
         componentManager.Keys.Issue(PlayerEntityId);
         var terrain = new TerrainRegistry();
@@ -102,7 +101,7 @@ public sealed class PlayerStatusEffectsContentTests
     {
         var iconSize = PlayerStatusEffectsContent.IconSize;
         var rowSpacing = PlayerStatusEffectsContent.Size.Y - 2f * iconSize;
-        var centre = hostWindow.ContentDrawOrigin + new Vector2((iconSize + 1f) * column + iconSize / 2f, (iconSize + rowSpacing) * row + iconSize / 2f);
+        var centre = hostWindow.ContentDrawOrigin + new Vector2((iconSize + PlayerStatusEffectsContent.IconSpacing) * column + iconSize / 2f, (iconSize + rowSpacing) * row + iconSize / 2f);
         return new Point((int)centre.X, (int)centre.Y);
     }
 

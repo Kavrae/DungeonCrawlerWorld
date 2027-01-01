@@ -11,7 +11,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Content;
@@ -45,7 +44,7 @@ public sealed class InventoryManagementWindowTests
         InventoryActions.AddItem(componentManager, EntityId, firstItemId, quantity: 1);
 
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
         var spriteSheetService = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         windowService.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(windowService, fontService), spriteSheetService));
         windowService.RegisterFactory<GridControl>(() => new GridControl(TestElementServices.For(windowService, fontService)));

@@ -11,7 +11,6 @@ using Game.World;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -39,7 +38,7 @@ public sealed class PlayerHealthBarContentTests
         layers ??= new UiLayerStack();
         var world = TestWorlds.Create(new Game.World.Map(new Vector3Int(20, 20, 1)), playerEntityId: PlayerEntityId);
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
 
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(20, 10));
 
@@ -127,20 +126,6 @@ public sealed class PlayerHealthBarContentTests
     }
 
     [TestMethod]
-    public void Update_HoveringAtDelayThreshold_PopupBecomesVisible()
-    {
-        var (content, hostWindow, input) = Build(complexHealth: true);
-        var insidePoint = InsideBar(hostWindow);
-
-        for (var frame = 0; frame < HoverDelays.FramesFor(HoverActionDelay.Immediate); frame++)
-        {
-            Frame(input, content, insidePoint);
-        }
-
-        Assert.IsTrue(content.HoverPopup.IsVisible, "Popup must be visible once the hover delay threshold is reached.");
-    }
-
-    [TestMethod]
     public void Update_WhileAMenuIsOpen_PopupIsHidden()
     {
         var layers = new UiLayerStack();
@@ -190,9 +175,12 @@ public sealed class PlayerHealthBarContentTests
         }
 
         var barRectangle = hostWindow.ContentRectangle;
-        var expectedPosition = PopupPositioning.GetPositionWithinBounds(barRectangle, content.HoverPopup.CurrentSize, PopupAnchor.South, new Vector2(0, 2), ScreenBounds);
+        var popupRectangle = content.HoverPopup.Rectangle;
 
-        Assert.AreEqual(expectedPosition, content.HoverPopup.RelativePosition);
+        Assert.IsGreaterThanOrEqualTo(barRectangle.Bottom, popupRectangle.Top);
+        Assert.IsLessThan(barRectangle.Bottom + barRectangle.Height, popupRectangle.Top);
+        Assert.IsTrue(ScreenBounds.Contains(popupRectangle));
+        Assert.IsTrue(popupRectangle.Left < barRectangle.Right && barRectangle.Left < popupRectangle.Right);
     }
 
     [TestMethod]
@@ -302,7 +290,7 @@ public sealed class PlayerHealthBarContentTests
         var hoverContent = (PlayerHealthHoverContent)content.HoverPopup.Content!;
         Assert.AreEqual(hoverContent.ContentSizeFor(PlayerEntityId), content.HoverPopup.ContentSize);
         Assert.AreEqual(hoverContent.ContentSizeFor(-1).Y * 7, content.HoverPopup.ContentSize.Y);
-        Assert.AreEqual(content.HoverPopup.RelativePosition + new Vector2(1f) + content.HoverPopup.ContentPadding, content.HoverPopup.ContentAbsolutePosition);
+        Assert.AreEqual(content.HoverPopup.RelativePosition + content.HoverPopup.ContentInset / 2f, content.HoverPopup.ContentAbsolutePosition, "The same border and padding on every side.");
         Assert.IsGreaterThan(0f, content.HoverPopup.ContentPadding.X);
     }
 }

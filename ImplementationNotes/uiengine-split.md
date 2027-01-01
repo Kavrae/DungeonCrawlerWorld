@@ -60,7 +60,7 @@ FontStashSharp; Presentation, the exe and Tests reference it.
   `UiInputController.DoubleClickWindowFrames`, `WindowPalette`, `WindowChrome`); `SettleScrollbarsOutsideMeasure` became
   `protected`.
 - **Tests.** Framework tests and their helpers (`TestFonts`, `TestSprites`, `TestElementPoolServiceFactory`) live in
-  `Tests/UIEngine`, namespace `Tests.UIEngine`. `UIEngineArchitectureTests` holds the dependency rule. Every class that
+  `Cadence/Tests/UIEngine` and `Cadence/Tests.Support` ("The engine's own tests"; `TestSprites` stays with the game's). `UIEngineArchitectureTests` holds the dependency rule. Every class that
   touches `TestFonts` must be `[DoNotParallelize]` -- `MapRendererTests` and `WindupTelegraphTests` weren't, and the shared
   FontStashSharp atlas threw under parallel access once the moved tests changed the scheduling.
 - **Measuring text allocates nothing per call.** `ITextMeasurer.MeasureWidth` takes a `ReadOnlySpan<char>`, so

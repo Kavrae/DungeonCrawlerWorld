@@ -13,7 +13,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 using UIEngine.UI.Content;
@@ -37,7 +36,7 @@ public sealed class SellJunkButtonTests
     public SellJunkButtonTests()
     {
         var fonts = TestFonts.Shared;
-        var pool = TestElementPoolServiceFactory.Create(fonts);
+        var pool = TestGameElementPools.Create(fonts);
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         var contextMenu = TestElementPoolServiceFactory.CreateContextMenuController(pool, new UiLayerStack());
         pool.RegisterFactory(() => new InventoryItemStackCell(TestElementServices.For(pool, fonts), sprites));

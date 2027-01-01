@@ -5,7 +5,6 @@ using Game.Modules.Inventory;
 using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -26,7 +25,7 @@ public sealed class InventoryGridViewTests
     {
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 20));
         var fontService = TestFonts.Shared;
-        var pool = TestElementPoolServiceFactory.Create(fontService);
+        var pool = TestGameElementPools.Create(fontService);
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         pool.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(pool, fontService), sprites));
         pool.RegisterFactory<ShopItemStackCell>(() => new ShopItemStackCell(TestElementServices.For(pool, fontService), sprites));

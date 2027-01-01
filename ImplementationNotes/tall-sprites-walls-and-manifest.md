@@ -156,5 +156,5 @@ so creatures kept their looks when it moved out of Game.
 - The builder references `SpriteFormat` and nothing else: the same records, JSON, reach check and message,
   placement and link masks the game loads with, and Save runs the game's own load check last. Link groups
   are not in the manifest (they are `TerrainDefinition.LinkGroup`); an old file's `LinkGroup` is dropped.
-- `Tests/EngineTests/SpriteManifestFormat` parses the checked-in `Definitions/Master/Sprites.jsonl` and
+- `Tests/Presentation/Rendering/ShippedSpriteManifestTests` parses the checked-in `Definitions/Master/Sprites.jsonl` and
   re-serializes it byte for byte.

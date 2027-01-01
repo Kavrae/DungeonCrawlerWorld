@@ -17,7 +17,7 @@ control before an editor uses it. A control added to UIEngine gets a row here.
 - **Sizes**: one row is `FieldRow.RowHeight` and the caption column `FieldRow.LabelColumnWidth`, so the field rows line up
   with the captions; a taller control is a whole number of rows. A `Folder` opens downward over nothing: the rows under
   its icon are kept free for its entries.
-- `Workshop.Tests/ControlGalleryTabTests` opens the tab through a real `UiInputController` and clicks a few rows.
+- `Cadence/Tests/WorkshopTests/Shell/ControlGalleryTabTests` opens the tab through a real `UiInputController` and clicks a few rows.
 - **Control fixes found here** (UIEngine, so every user has them):
   - A field's text starts `WindowChrome.ControlTextInset` (3) in from its content edge on both sides: `TextWindow`'s
     `LinePadding`, `DropdownField` and `MultiChoiceField`. The two choice fields hold no children, so they build with

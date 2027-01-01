@@ -1,4 +1,3 @@
-using Tests.UIEngine.TileMaps;
 using UIEngine.TileMaps;
 using Engine.Events;
 using Engine.Math;
@@ -12,7 +11,6 @@ using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 using Presentation.Rendering;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 
 namespace Tests.Presentation.MapRendering;
@@ -211,7 +209,7 @@ public sealed class MapRendererDrawRuleTests
 
         var bruteFootprint = Footprint(camera, 23, 24, 3, 3);
         var cueTop = (int)MapEntityLayout.CueTop(brute.Bounds.Top, bruteFootprint.Top);
-        AssertDrawnAfterAndInside(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds.Height <= 4 && draw.Order > 0), brute, bruteFootprint, cueTop, "health bar");
+        AssertDrawnAfterAndInside(recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Fill && draw.Bounds.Height <= MapRenderer.HealthBarHeightPixels && draw.Order > 0), brute, bruteFootprint, cueTop, "health bar");
         var aroundTheBrute = bruteFootprint;
         aroundTheBrute.Inflate(1, 1);
         Assert.IsTrue(recording.Draws.Any(draw => draw.Kind == RecordedDrawKind.TurnedFill && draw.Order > brute.Order && aroundTheBrute.Contains(draw.PositionPoint)), "The dodge glow is on the dodging creature's ground.");
@@ -703,10 +701,10 @@ public sealed class MapRendererDrawRuleTests
     private static (MapDrawRecording Recording, TileMapCamera Camera, Dictionary<Point, string> Walls) Record(Scene scene, View view, CameraSetting cameraSetting, Func<FakeMapView, TileMapCamera>? cameraOver = null, bool drawsBeforeSwitch = false, Func<FakeMapView, IMapSight>? sightOver = null, MapEntityMotion? motion = null, int shownLayer = Ground, Action<AuraField>? addAuras = null)
     {
         var sprites = new SpriteManifestResolver(SpriteManifest.FromEntries(Entries(), TestSpriteSheets.Of(TestSpriteSheets.Sheet(SheetPath)), new ThreeQuarterProjection().PlacementRules));
-        var sheetTexture = MapDrawRecording.TextureStandIn();
+        var sheetTexture = TestTextures.StandIn();
         sprites.TryGetFirst(SpriteManifestEntry.IdFor(Floor), out var anySprite);
         anySprite.Sheet.Texture = sheetTexture;
-        var groundRingTexture = MapDrawRecording.TextureStandIn();
+        var groundRingTexture = TestTextures.StandIn();
 
         var map = new FakeMapView();
         var watched = new List<int>();

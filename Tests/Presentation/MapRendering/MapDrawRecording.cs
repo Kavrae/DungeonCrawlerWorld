@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 using FontStashSharp;
 using Microsoft.Xna.Framework;
@@ -14,14 +13,6 @@ internal sealed class MapDrawRecording : ISpriteDrawTarget
     private readonly StringBuilder _lines = new();
     private readonly Dictionary<Texture2D, string> _textureNames = new(ReferenceEqualityComparer.Instance);
     private readonly List<RecordedDraw> _draws = [];
-
-    /// <summary>A texture object made without a GraphicsDevice: something to tell draws apart by, never to sample.</summary>
-    public static Texture2D TextureStandIn()
-    {
-        var texture = (Texture2D)RuntimeHelpers.GetUninitializedObject(typeof(Texture2D));
-        GC.SuppressFinalize(texture);
-        return texture;
-    }
 
     public void NameTexture(Texture2D texture, string name) => _textureNames[texture] = name;
 

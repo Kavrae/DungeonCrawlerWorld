@@ -3,12 +3,13 @@ namespace Tests.Architecture;
 [TestClass]
 public sealed class WorkshopArchitectureTests
 {
-    /// <summary>The IDE's projects, relative to the repository root: Cadence Workshop's shell, the game's IDE executable, its Builders tabs, and their tests.</summary>
+    /// <summary>The IDE's projects, relative to the repository root: Cadence Workshop's shell, the game's IDE executable, its Builders tabs, and their tests (Cadence.Tests tests the whole engine, the shell among it).</summary>
     private static readonly string[] WorkshopProjectFiles =
     [
         Path.Combine("Cadence", "Workshop", "Workshop.csproj"),
         Path.Combine("DungeonCrawlerWorld", "Workshop", "App", "DungeonCrawlerWorld.Workshop.csproj"),
         Path.Combine("DungeonCrawlerWorld", "Workshop", "Builders", "Builders.csproj"),
+        Path.Combine("Cadence", "Tests", "Cadence.Tests.csproj"),
         Path.Combine("Workshop.Tests", "Workshop.Tests.csproj"),
     ];
 

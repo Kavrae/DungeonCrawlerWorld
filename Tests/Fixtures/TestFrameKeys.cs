@@ -16,30 +16,10 @@ internal static class TestFrameKeys
     public static FrameKeys Pressed(params Keys[] keys) => Of(new KeyboardState(keys), new KeyboardState());
 
     /// <summary>Every one of keys newly pressed, going with text being typed.</summary>
-    public static FrameKeys Typed(params Keys[] keys)
-    {
-        var frameKeys = Pressed(keys);
-        for (var pressIndex = 0; pressIndex < frameKeys.PressCount; pressIndex++)
-        {
-            frameKeys.MarkUsed(pressIndex, KeyPressState.Typing);
-        }
-
-        return frameKeys;
-    }
+    public static FrameKeys Typed(params Keys[] keys) => TestKeyboardFrames.AsTyped(Pressed(keys));
 
     public static FrameKeys Of(KeyboardState current, KeyboardState previous) => Of(DefaultGameActions, previous, current);
 
     /// <summary>The last of keyboardStates, after a frame of each one before it, asked by inputActions' actions.</summary>
-    public static FrameKeys Of(InputActionMap inputActions, params KeyboardState[] keyboardStates)
-    {
-        var frameKeys = new FrameKeys(inputActions);
-        var previous = new KeyboardState();
-        foreach (var current in keyboardStates)
-        {
-            frameKeys.Begin(current, previous);
-            previous = current;
-        }
-
-        return frameKeys;
-    }
+    public static FrameKeys Of(InputActionMap inputActions, params KeyboardState[] keyboardStates) => TestKeyboardFrames.Of(inputActions, keyboardStates);
 }

@@ -1,7 +1,7 @@
 # Keyboard and editing basics for UIEngine controls (2026-11-17)
 
 From a comparison with standard toolkits; what is still open is the TODO "UIEngine controls: what standard
-toolkits have that ours don't". `Tests/UIEngine/KeyboardControlTests` covers each.
+toolkits have that ours don't". `Cadence/Tests/UIEngine/KeyboardControlTests` covers each.
 
 - **TextBox**: Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo, and Undo/Redo in its context menu, unless
   they are its owner's (`LeavesUndoToOwner`, the Workshop inspector's fields). An edit is kept as

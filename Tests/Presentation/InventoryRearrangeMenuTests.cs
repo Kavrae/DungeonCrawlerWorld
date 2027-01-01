@@ -6,7 +6,6 @@ using Microsoft.Xna.Framework;
 using Presentation.UI;
 using Presentation.UI.Content;
 using Presentation.Input.DragDrop;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.UI;
 
@@ -29,7 +28,7 @@ public sealed class InventoryRearrangeMenuTests
     private Window ShowGrid(int entityId)
     {
         var fonts = TestFonts.Shared;
-        var pool = TestElementPoolServiceFactory.Create(fonts);
+        var pool = TestGameElementPools.Create(fonts);
         var sprites = new SpriteSheetService(null, "Spritesheets", TestSprites.Resolver);
         pool.RegisterFactory<InventoryItemStackCell>(() => new InventoryItemStackCell(TestElementServices.For(pool, fonts), sprites));
         pool.RegisterFactory<Tooltip>(() => new Tooltip(TestElementServices.For(pool, fonts)));

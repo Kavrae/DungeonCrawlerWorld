@@ -1,6 +1,5 @@
 using Game.Views;
 using Presentation.Rendering;
-using Tests.UIEngine;
 
 namespace Tests.Presentation.Rendering;
 

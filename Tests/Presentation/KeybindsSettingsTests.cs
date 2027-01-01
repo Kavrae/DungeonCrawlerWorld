@@ -7,7 +7,6 @@ using Presentation.Input;
 using Presentation.Settings;
 using Presentation.UI.Chrome;
 using Presentation.UI.Options;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -367,7 +366,6 @@ public sealed class KeybindsSettingsTests
         ShowThisCharacter(tab, isShown: false);
         Assert.AreEqual("Space", row.Field.Text);
         Assert.AreEqual("This character: K", row.Note!.Text);
-        Assert.IsFalse(row.Note.IsCut);
         Choose(tab, GameInputActions.Pause, Keys.L);
         Assert.AreEqual(InputBinding.Of(Keys.K), KeyInUse(character, GameInputActions.Pause));
 

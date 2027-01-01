@@ -1,6 +1,5 @@
 using UIEngine.Input;
 using UIEngine.TileMaps;
-using Tests.UIEngine;
 using Engine.ECS.Components;
 using Engine.Math;
 using Presentation.Input;
@@ -117,7 +116,7 @@ public sealed class MapWindowTests
     /// <summary>A key press as the input controller hands it out with the map focused: to the map's own keys and to the hotbar's.</summary>
     private static void PressKeys(MapWindow mapWindow, KeyboardState current, KeyboardState previous)
     {
-        var keys = mapWindow.KeyboardFrame(current, previous);
+        var keys = mapWindow.KeyboardFrame(current, previous, TestFrameKeys.DefaultGameActions);
         if (HotbarKeysByMapWindow.TryGetValue(mapWindow, out var hotbarKeys))
         {
             hotbarKeys.HandleKeys(keys);

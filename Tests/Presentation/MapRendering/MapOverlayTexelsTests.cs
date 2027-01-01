@@ -1,6 +1,5 @@
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
-using Tests.UIEngine.TileMaps;
 using UIEngine.Rendering;
 
 namespace Tests.Presentation.MapRendering;

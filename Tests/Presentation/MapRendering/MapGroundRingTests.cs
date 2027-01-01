@@ -1,4 +1,3 @@
-using Tests.UIEngine.TileMaps;
 using Microsoft.Xna.Framework;
 using Presentation.MapRendering;
 

@@ -10,7 +10,6 @@ using Microsoft.Xna.Framework.Graphics;
 using Presentation.MapRendering;
 using Presentation.Rendering;
 using SpriteFormat;
-using Tests.UIEngine;
 using UIEngine.Rendering;
 using UIEngine.TileMaps;
 
@@ -76,7 +75,7 @@ public sealed class IsometricWallDrawTests
         _renderer ??= CreateRenderer();
         var recording = new MapDrawRecording();
         recording.NameTexture(_texture, SheetPath);
-        _renderer.DrawInto(recording, Ground, _watched, [], MapDrawRecording.TextureStandIn());
+        _renderer.DrawInto(recording, Ground, _watched, [], TestTextures.StandIn());
         return [.. recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Sprite && draw.Texture == SheetPath)];
     }
 
@@ -94,7 +93,7 @@ public sealed class IsometricWallDrawTests
         var manifest = SpriteManifest.FromEntries(entries, TestSpriteSheets.Of(SheetPath), new IsometricProjection().PlacementRules);
         Assert.IsEmpty(manifest.Problems);
         var sprites = new SpriteManifestResolver(manifest);
-        _texture = MapDrawRecording.TextureStandIn();
+        _texture = TestTextures.StandIn();
         sprites.TryGetFirst(SpriteManifestEntry.IdFor("floor"), out var anySprite);
         anySprite.Sheet.Texture = _texture;
         _sheet = anySprite.Sheet;
@@ -135,7 +134,7 @@ public sealed class IsometricWallDrawTests
         List<RecordedDraw> Glyphs()
         {
             var recording = new MapDrawRecording();
-            _renderer!.DrawInto(recording, Ground, _watched, [], MapDrawRecording.TextureStandIn());
+            _renderer!.DrawInto(recording, Ground, _watched, [], TestTextures.StandIn());
             return [.. recording.Draws.Where(static draw => draw.Kind == RecordedDrawKind.Text)];
         }
     }

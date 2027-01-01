@@ -14,6 +14,7 @@ dotnet test Tests/Tests.csproj --filter "TestCategory=Performance"
 dotnet run --project DungeonCrawlerWorld/GameShell/GameShell.csproj
 dotnet run --project DungeonCrawlerWorld/Workshop/App/DungeonCrawlerWorld.Workshop.csproj
 dotnet run --project DungeonCrawlerWorld/Workshop/App/DungeonCrawlerWorld.Workshop.csproj -- --tab=Items
+dotnet test Cadence/Tests/Cadence.Tests.csproj
 dotnet test Workshop.Tests/Workshop.Tests.csproj
 dotnet test Analyzers.Tests/Analyzers.Tests.csproj
 ```
@@ -62,12 +63,12 @@ measurements behind them in `ImplementationNotes/`, one file per rule or feature
 | Drawing the map, picking on it | `DungeonCrawlerWorld/Presentation/MapRendering` |
 | The exe, startup, capacities | `DungeonCrawlerWorld/GameShell` |
 | What the content project copies; example and fixture mods | `DungeonCrawlerWorld/Content`, `DungeonCrawlerWorld/Mods` |
-| Tests: isolation, folders, shared helpers | `Tests` |
+| Tests, the engine's (`Cadence/Tests`) included: isolation, folders, shared helpers | `Tests` |
 
 ## Folders: the engine root and the game root
-- **`Cadence/`** is the engine, reusable by another game: `Engine`, `UIEngine`, `SpriteFormat`, `Workshop` (the IDE shell library), and `Analyzers` (Roslyn rules wired into every project by `Directory.Build.props`). No project under it references a project under `DungeonCrawlerWorld/`; `EngineRootArchitectureTests` reads every `.csproj` under `Cadence/` and checks this, so a new engine project is covered without being listed.
+- **`Cadence/`** is the engine, reusable by another game: `Engine`, `UIEngine`, `SpriteFormat`, `Workshop` (the IDE shell library), `Tests` and `Tests.Support` (their tests, and what those share with a game's), and `Analyzers` (Roslyn rules wired into every project by `Directory.Build.props`). A project under it references only projects under it; `EngineRootArchitectureTests` reads every `.csproj` under `Cadence/`, the tests' too, and checks this, so a new engine project is covered without being listed.
 - **`DungeonCrawlerWorld/`** is the game, built on the engine: `Game`, `Presentation`, `Content`, `GameShell` (the exe, for playing), `Workshop` (the game's IDE, for developing: `Workshop/App` the exe, `Workshop/Builders` its tabs), and `Mods/`.
-- **The repository root** holds the solution, `Directory.Build.props`, `Tests` (the game's tests), `Workshop.Tests` (the IDE's), `Analyzers.Tests` (the analyzers') and `Tests.Support` (what the test projects share). Solution folders mirror the roots.
+- **The repository root** holds the solution, `Directory.Build.props`, `Tests` (the game's tests), `Workshop.Tests` (its IDE's), `Analyzers.Tests` (the analyzers') and `Tests.Support` (what the game's test projects share). Solution folders mirror the roots.
 - Assembly and namespace names did not change in the move: `GameShell.csproj` keeps `AssemblyName`/`RootNamespace` `DungeonCrawlerWorld`, so the exe is still `DungeonCrawlerWorld.exe`, under `DungeonCrawlerWorld/GameShell/bin/`.
 - Code that finds a source file walks up to the `.sln` and then names its root: `DungeonCrawlerWorld/Content/...` for the master tables, `DungeonCrawlerWorld/Mods/<project>/bin` for the mod tests.
 

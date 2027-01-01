@@ -20,7 +20,6 @@ using Presentation.UI;
 using Presentation.UI.FloatingText;
 using Presentation.UI.Inventory;
 using Presentation.UI.Menus;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.Rendering;
 using UIEngine.UI;
@@ -65,7 +64,7 @@ internal static class TestMapWindows
         var pointerState = new PointerState();
         var mapViewState = new MapViewState { Sight = sight ?? FullMapSight.Instance, EntityMotion = new MapEntityMotion(steps) };
         var fontService = TestFonts.Shared;
-        var windowService = TestElementPoolServiceFactory.Create(fontService);
+        var windowService = TestGameElementPools.Create(fontService);
 
         var componentManager = BuiltInTestComponents.RegisterAll(new ComponentManager(100, 50));
 

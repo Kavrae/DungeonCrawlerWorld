@@ -5,7 +5,6 @@ using Game.Views;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.AbilityScores;
-using Tests.UIEngine;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -33,7 +32,7 @@ public sealed class AbilityScoreWindowTests
             AbilityScoreEffects.Grant(componentManager, PlayerEntityId, type, 5);
         }
 
-        _pool = TestElementPoolServiceFactory.Create(TestFonts.Shared);
+        _pool = TestGameElementPools.Create(TestFonts.Shared);
         var services = TestElementServices.For(_pool, TestFonts.Shared);
         _pool.RegisterFactory(() => new Tooltip(services));
         _pool.RegisterFactory(() => new TextDivider(services));

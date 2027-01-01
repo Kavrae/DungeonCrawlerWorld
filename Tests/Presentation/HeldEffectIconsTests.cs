@@ -6,7 +6,6 @@ using Game.Modules.StatusEffects;
 using Game.Tags;
 using Presentation.Rendering;
 using Presentation.UI;
-using Tests.UIEngine;
 
 namespace Tests.Presentation;
 
