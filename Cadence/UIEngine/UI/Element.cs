@@ -62,6 +62,12 @@ public class Element(ElementServices services)
     /// <summary>Raised when the element's absolute screen position actually changes.</summary>
     public event Action<Element>? Moved;
 
+    /// <summary>Raised as the user lets go of a drag that moved or resized this element, with what the drag changed; never for a change code makes.</summary>
+    public event Action<Element, PlacementChange>? PlacedByUser;
+
+    /// <summary>Raises PlacedByUser: UiInputController's, as the drag ends.</summary>
+    internal void NotifyPlacedByUser(PlacementChange change) => PlacedByUser?.Invoke(this, change);
+
     /// <summary>
     /// Raised whenever this element's content area is clicked, after OnContentClickAction
     /// (so subclass overrides like TextWindow's own click handling still run
@@ -1334,7 +1340,7 @@ public class Element(ElementServices services)
     /// <summary>
     /// Settable per-instance right-click handler -- lets any Element opt into a right-click
     /// context menu without its own OnRightClickTapAction override -- the owning controller, not
-    /// this Element, usually knows what the menu should contain (DynamicHudContextMenus' Close/Close All
+    /// this Element, usually knows what the menu should contain (DynamicHudContextMenus' menu
     /// for a window, say). The base OnRightClickTapAction below just
     /// invokes this; a subclass with genuinely custom right-click logic (TextBox)
     /// still overrides OnRightClickTapAction directly instead and never touches this field.

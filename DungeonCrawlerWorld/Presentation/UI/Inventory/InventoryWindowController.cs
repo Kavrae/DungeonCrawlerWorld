@@ -1,6 +1,7 @@
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
@@ -17,7 +18,8 @@ public sealed class InventoryWindowController(
     InventoryView inventoryView,
     MapWindow mapWindow,
     ContextMenuController contextMenuController,
-    ElementGroup itemWindows)
+    ElementGroup itemWindows,
+    PlacedWindows placedWindows)
 {
     private WindowLifecycle<InventoryManagementWindow> _windowLifecycle = null!;
     private UiLayerStack _uiLayers = null!;
@@ -65,18 +67,20 @@ public sealed class InventoryWindowController(
     /// <summary>Whether the player's inventory is disabled (InventoryDisabledComponent): its window won't open, and the Inventory menu command greys.</summary>
     public bool IsInventoryDisabled() => inventoryView.IsInventoryDisabled(world.PlayerEntityId);
 
-    private static float WindowWidth => InventoryChrome.WindowWidth;
+    private static Vector2 DefaultPositionOf(Vector2 size) => InventoryChrome.WindowPosition;
 
     private InventoryManagementWindow CreateInventoryWindow()
     {
+        var defaultSize = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
+        var (position, size) = placedWindows.BoundsFor(UiLayoutSettings.InventoryPlacement, defaultSize, DefaultPositionOf, minimumSize: defaultSize);
         var window = elementPoolService.CreateElement<InventoryManagementWindow>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = InventoryChrome.WindowPosition,
-                Size = new Vector2(WindowWidth, InventoryChrome.WindowHeight),
-                MinimumSize = new Vector2(WindowWidth, InventoryChrome.WindowHeight),
+                RelativePosition = position,
+                Size = size,
+                MinimumSize = defaultSize,
                 MaximumSize = mapWindow.CurrentSize,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
@@ -98,7 +102,8 @@ public sealed class InventoryWindowController(
             () => GetSecondaryTargetEntityId?.Invoke(),
             (entityId, stackInstanceId) => OnActivateRequested?.Invoke(entityId, stackInstanceId),
             entityId => OnOpenLootboxesRequested?.Invoke(entityId));
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _uiLayers);
+        placedWindows.Follow(window, UiLayoutSettings.InventoryPlacement, defaultSize, DefaultPositionOf);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _uiLayers, placedWindows);
         return window;
     }
 }

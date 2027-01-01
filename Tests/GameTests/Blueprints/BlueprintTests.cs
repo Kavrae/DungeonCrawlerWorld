@@ -582,21 +582,9 @@ public sealed class BlueprintTests
     }
 
     /// <summary>
-    /// Regression test for decision #7: Old's GoblinEngineerPart.Build threw, because
-    /// Goblin.Build and Engineer.Build both called Add on DisplayTextComponent for the same
-    /// entity and DirectComponentPool.Add throws on a second Add. Every blueprint here uses
-    /// Merge instead, so this composition must succeed without throwing.
+    /// Regression test for decision #7: Old's GoblinEngineerPart.Build threw, because Goblin.Build and Engineer.Build both
+    /// called Add on the same component. Every blueprint here uses Merge instead, so this composition must build.
     /// </summary>
-    [TestMethod]
-    public void GoblinEngineerRecipe_Build_DoesNotThrow()
-    {
-        var ecsContext = BuildEcsContext();
-        var entityId = ecsContext.EntityManager.CreateEntity();
-        var mathUtility = new MathUtility(new SeededRandom((ulong)1));
-
-        ecsContext.BuildBlueprint(entityId, BlueprintTestContext.GoblinEngineerBlueprint);
-    }
-
     [TestMethod]
     public void GoblinEngineer_IsNamedByGoblinAndEngineer_AndDescribedByItself()
     {

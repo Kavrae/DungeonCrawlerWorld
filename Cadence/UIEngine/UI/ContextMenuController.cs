@@ -5,7 +5,7 @@ namespace UIEngine.UI;
 /// <summary>
 /// A right-click's context menu: the shared Dropdown opened at the cursor. Only the gesture is here; what options appear
 /// is up to whoever detects the right-click (TextBox offers Cut/Copy/Paste/Select All; see DropdownOption, and
-/// DynamicHudContextMenus for the shared Close/Close All), and the popup and its rules are DropdownController's.
+/// DynamicHudContextMenus for a window's shared Close/Close All/Reset Placement), and the popup and its rules are DropdownController's.
 /// </summary>
 public sealed class ContextMenuController(DropdownController dropdowns)
 {

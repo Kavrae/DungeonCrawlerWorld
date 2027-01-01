@@ -10,8 +10,11 @@ public sealed class ComparisonLayoutTests
 {
     private static readonly Vector2 Screen = new(1600, 900);
     private static readonly Rectangle Area = ComparisonChrome.UsableArea(Screen);
-    private static readonly Vector2 GridWindow = new(613, 455);
+    private static readonly Vector2 GridWindow = new(613, ComparisonChrome.GridWindowHeight(ComparisonChrome.MinimumGridRows + 10));
     private const float ComparisonWidth = 613 * 2 + 16 + 16;
+
+    /// <summary>The height that holds the Comparison window's budget under grid windows of gridRows rows, and no more.</summary>
+    private static int HeightFor(int gridRows) => (int)MathF.Ceiling(ComparisonChrome.GridWindowHeight(gridRows) + ComparisonChrome.Gap + ComparisonChrome.HeightBudget);
 
     [TestMethod]
     public void OneGridWindow_IsCentredAlongTheTop_AndTheComparisonCentredBelowIt()
@@ -39,25 +42,33 @@ public sealed class ComparisonLayoutTests
     }
 
     [TestMethod]
-    public void At1600x900_TheGridsShowTheMinimumRows_AndTheBudgetFitsAboveTheHotbar()
+    public void WithRoomForTheMinimumRowsAndTheBudget_BothFit()
     {
-        var plan = ComparisonLayout.Plan(Screen, Area, ComparisonWidth, [GridWindow]);
+        var area = new Rectangle(50, 20, 1500, HeightFor(ComparisonChrome.MinimumGridRows));
+        var plan = ComparisonLayout.Plan(Screen, area, ComparisonWidth, [GridWindow]);
 
         Assert.AreEqual(ComparisonChrome.GridWindowHeight(ComparisonChrome.MinimumGridRows), plan.GridWindows[0]!.Value.Height, 1f);
-        Assert.IsGreaterThanOrEqualTo(490f, plan.ComparisonMaximumHeight, "The worst built-in pair with its top row fits without scrolling.");
-        Assert.AreEqual(Area.Bottom, plan.ComparisonPosition.Y + plan.ComparisonMaximumHeight, 1f);
+        Assert.IsGreaterThanOrEqualTo(ComparisonChrome.HeightBudget, plan.ComparisonMaximumHeight);
+        Assert.AreEqual(area.Bottom, plan.ComparisonPosition.Y + plan.ComparisonMaximumHeight, 1f);
     }
 
     [TestMethod]
-    public void ATallerScreen_GivesTheGridsMoreRows_InWholeRows()
+    public void WithLessRoomThanThat_TheGridsKeepTheMinimumRows()
     {
-        var tall = new Vector2(1920, 1200);
-        var plan = ComparisonLayout.Plan(tall, ComparisonChrome.UsableArea(tall), ComparisonWidth, [new Vector2(613, 1000)]);
+        var area = new Rectangle(50, 20, 1500, HeightFor(ComparisonChrome.MinimumGridRows) - 100);
+        var plan = ComparisonLayout.Plan(Screen, area, ComparisonWidth, [GridWindow]);
 
-        var height = plan.GridWindows[0]!.Value.Height;
-        Assert.IsGreaterThan(ComparisonChrome.GridWindowHeight(ComparisonChrome.MinimumGridRows), (float)height);
-        var rows = (height - ComparisonChrome.GridWindowFixedHeight) / ComparisonChrome.GridRowHeight;
-        Assert.AreEqual(MathF.Round(rows), rows, 0.05f);
+        Assert.AreEqual(ComparisonChrome.GridWindowHeight(ComparisonChrome.MinimumGridRows), plan.GridWindows[0]!.Value.Height, 1f);
+    }
+
+    [TestMethod]
+    public void ATallerArea_GivesTheGridsMoreRows_InWholeRows()
+    {
+        const int rows = ComparisonChrome.MinimumGridRows + 2;
+        var area = new Rectangle(50, 20, 1500, HeightFor(rows) + (int)(ComparisonChrome.GridRowHeight / 2));
+        var plan = ComparisonLayout.Plan(Screen, area, ComparisonWidth, [GridWindow]);
+
+        Assert.AreEqual(ComparisonChrome.GridWindowHeight(rows), plan.GridWindows[0]!.Value.Height, 1f);
     }
 
     [TestMethod]
@@ -97,19 +108,20 @@ public sealed class ComparisonLayoutTests
     }
 
     [TestMethod]
-    public void At1600Wide_TheInventoryIsNarrowed_SoTheTradeAndTheShopFitBesideIt()
+    public void TheWidestWindowIsNarrowed_SoTheOthersFitBesideIt()
     {
-        var inventory = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
+        var inventory = new Vector2(ComparisonChrome.MinimumNarrowedGridWindowWidth + 200, 500);
         var trade = new Vector2(180, 500);
         var shop = new Vector2(467, 400);
+        var area = new Rectangle(50, 20, (int)(inventory.X + trade.X + shop.X), 800);
 
-        var plan = ComparisonLayout.Plan(Screen, Area, ComparisonWidth, [inventory, trade, shop]);
+        var plan = ComparisonLayout.Plan(new Vector2(area.Width + 100, 900), area, ComparisonWidth, [inventory, trade, shop]);
 
         Assert.IsLessThan((int)inventory.X, plan.GridWindows[0]!.Value.Width);
         Assert.AreEqual((int)trade.X, plan.GridWindows[1]!.Value.Width);
         Assert.AreEqual((int)shop.X, plan.GridWindows[2]!.Value.Width);
-        Assert.IsGreaterThanOrEqualTo(Area.Left, plan.GridWindows[0]!.Value.Left);
-        Assert.IsLessThanOrEqualTo(Area.Right, plan.GridWindows[2]!.Value.Right);
+        Assert.IsGreaterThanOrEqualTo(area.Left, plan.GridWindows[0]!.Value.Left);
+        Assert.IsLessThanOrEqualTo(area.Right, plan.GridWindows[2]!.Value.Right);
     }
 
     [TestMethod]

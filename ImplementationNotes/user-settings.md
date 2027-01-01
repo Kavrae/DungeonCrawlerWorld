@@ -9,8 +9,8 @@ when the game starts and may size a pool.
   - The application's, `%LocalAppData%\DungeonCrawlerWorld\settings.json`: the General tab and the shared keybinds. It never
     moves, since it holds where everything else is kept ("Save location and moving files").
   - The character's `settings.json` ("Characters"): the Gameplay and Visual tabs, and the keybinds they override.
-  - The character's `ui.json` (`UiLayoutSettings`): what they arrange by using the windows, today whether each kind of grid shows
-    icons or cards. It is apart so that deleting it resets the layout and nothing else, and it can be copied to another character.
+  - The character's `ui.json` (`UiLayoutSettings`): what they arrange by using the windows: whether each kind of grid shows
+    icons or cards, and where they left each window ("Window placement"). It is apart so that deleting it resets the layout and nothing else, and it can be copied to another character.
 - **Only keybinds are in two**, so there is never a question of where a change went. The character's store is opened over the
   application's: a keybind there is set by having an entry, even one equal to the shared key, which keeps it when the shared
   one changes.

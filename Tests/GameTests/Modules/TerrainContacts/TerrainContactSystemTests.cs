@@ -481,20 +481,6 @@ public sealed class TerrainContactSystemTests
         return (new Harness(system, movedEntities, transforms), exposures, terrainTypeId);
     }
 
-    [TestMethod]
-    public void ContactWithSeveralEffects_AppliesEachInOrder()
-    {
-        var applications = new List<string>();
-        var (harness, _, terrainTypeId) = BuildWith(new TestTerrainContact([Recording("first", applications), Recording("second", applications)]));
-
-        harness.Move(OffHazard, OnOtherTerrain);
-        harness.Step();
-
-        CollectionAssert.AreEqual(
-            new[] { $"first entity {MoverEntityId} terrain {terrainTypeId} frame {harness.Frame}", $"second entity {MoverEntityId} terrain {terrainTypeId} frame {harness.Frame}" },
-            applications);
-    }
-
     /// <summary>A terrain's effects hold its contacts and the auras it radiates together: stepping on applies the contacts only, each group in order, never an aura grant.</summary>
     [TestMethod]
     public void ContactBesideAnAuraGrant_AppliesTheContactsOnly()

@@ -50,6 +50,7 @@ public static class ShellBootstrapper
     {
         var settings = playerStartup.Settings;
         HudChrome.ResolveLayout(screenSize);
+        var placedWindows = new PlacedWindows(playerStartup.UiLayout, screenSize);
 
         var gameSession = worldSession.GameSession;
         var world = gameSession.World;
@@ -120,13 +121,13 @@ public static class ShellBootstrapper
         var mapWindow = BuildBaseWindows(uiEngine, uiLayers);
         var (questTriggerWindow, hotbarContent, inspectionWindow) = BuildStaticHudWindows(uiEngine, gameSession, screenSize, mapViewState, uiLayers, tooltipController, contextMenuController, pointerState, worldSession.AdminTools.ComponentPropertyEdits, menuCommands, shellServices.InputActions);
         mapWindow.OnInspectionOpened = () => inspectionWindow.SetDisplayMode(ElementDisplayMode.Fixed);
-        var (notificationCenter, healthController) = BuildDynamicHudWindows(uiEngine, world, ecsContext.EventBus, contextMenuController, uiLayers);
-        var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds, comparisonWindow, detailsContents);
+        var (notificationCenter, healthController) = BuildDynamicHudWindows(uiEngine, world, ecsContext.EventBus, contextMenuController, uiLayers, placedWindows);
+        var itemWindows = new ItemWindowCoordinator(uiEngine.ElementPoolService, shellServices, world, mapWindow, actionTargetingController, views.InventoryView, catalogs.ItemCatalog, catalogs.LootboxCatalog, commands.LootCommands, commands.LootboxCommands, worldSession.ReservedEntityIds, comparisonWindow, detailsContents, placedWindows);
         var hotbarController = BuildHotbarController(mapViewState, hotbarContent, actionTargetingController, tooltipController, contextMenuController, playerItemDrops, shellServices.AmountPrompt);
         BuildUserWindows(uiEngine, [dragGhostContent, shellServices.CursorTextContent], uiLayers);
 
-        var abilityScoreController = BuildAbilityScoreWindowController(uiEngine, world, views.InventoryView, itemWindows.Inventory, mapWindow, contextMenuController, uiLayers, tooltipController);
-        actionsController = new ActionsWindowController(uiEngine.ElementPoolService, world, mapWindow, itemWindows.Inventory, contextMenuController, actionWindows, mapViewState);
+        var abilityScoreController = BuildAbilityScoreWindowController(uiEngine, world, views.InventoryView, itemWindows.Inventory, mapWindow, contextMenuController, uiLayers, tooltipController, placedWindows);
+        actionsController = new ActionsWindowController(uiEngine.ElementPoolService, world, mapWindow, itemWindows.Inventory, contextMenuController, actionWindows, mapViewState, placedWindows);
         itemWindows.ItemComparison.OnComparisonStarting = () =>
         {
             actionDetails.Comparison.ClearComparison();
@@ -138,7 +139,7 @@ public static class ShellBootstrapper
             itemWindows.ItemDetails.Close();
         };
         actionsController.Initialize(uiLayers);
-        var diagnosticsController = BuildDiagnosticsWindowController(uiEngine, ecsContext, diagnostics, uiLayers);
+        var diagnosticsController = BuildDiagnosticsWindowController(uiEngine, ecsContext, diagnostics, contextMenuController, uiLayers, placedWindows);
 
         // A destroyed entity's id is reused straight away, so nothing on screen may keep pointing at
         // it: whatever it was selected in, or open for, lets go before the id means someone else.
@@ -154,7 +155,7 @@ public static class ShellBootstrapper
 
         var targetingModeSwitch = new TargetingModeSwitch(mapViewState, views.ActionStateView, world, shellServices.CursorTextContent);
         BuiltInMenuCommands.Register(menuCommands, healthController, actionsController, itemWindows.Inventory, abilityScoreController, targetingModeSwitch);
-        var optionsMenu = new OptionsMenuController(uiEngine.ElementPoolService, uiLayers, screenSize, menuCommands, exitGame);
+        var optionsMenu = new OptionsMenuController(uiEngine.ElementPoolService, uiLayers, screenSize, menuCommands, placedWindows, exitGame);
         var mapClickCursorText = new MapClickCursorText(shellServices.CursorTextContent, mapWindow, uiLayers);
         IUiInputHandler[] inputHandlers =
         [
@@ -399,12 +400,12 @@ public static class ShellBootstrapper
     }
 
     /// <summary>DynamicHUD tier: NotificationCenter owns/populates its own folder+popups, and HealthWindowController its window (both add to UiLayer.DynamicHud specifically) -- see UiLayer's own doc comment for what each tier means. Build also passes the same layer stack into OpenQuestComposer later, since that popup belongs in DynamicHud too.</summary>
-    private static (NotificationCenter NotificationCenter, HealthWindowController Health) BuildDynamicHudWindows(UiEngineContext uiEngine, World world, EventBus eventBus, ContextMenuController contextMenuController, UiLayerStack layers)
+    private static (NotificationCenter NotificationCenter, HealthWindowController Health) BuildDynamicHudWindows(UiEngineContext uiEngine, World world, EventBus eventBus, ContextMenuController contextMenuController, UiLayerStack layers, PlacedWindows placedWindows)
     {
         var notificationCenter = new NotificationCenter(uiEngine.ElementPoolService, eventBus, layers, contextMenuController);
         notificationCenter.Initialize();
 
-        var health = new HealthWindowController(uiEngine.ElementPoolService, world, contextMenuController);
+        var health = new HealthWindowController(uiEngine.ElementPoolService, world, contextMenuController, placedWindows);
         health.Initialize(layers);
 
         return (notificationCenter, health);
@@ -412,21 +413,21 @@ public static class ShellBootstrapper
 
     /// <summary>Built after InventoryWindowController (whose PlayerInventoryWindow accessor this abilityScoreController reads to cascade its own window beside a live Inventory window -- see AbilityScoreWindowController.CreateAbilityScoreWindow) and MapWindow.</summary>
     private static AbilityScoreWindowController BuildAbilityScoreWindowController(
-        UiEngineContext uiEngine, World world, InventoryView inventoryView, InventoryWindowController inventory, MapWindow mapWindow, ContextMenuController contextMenuController, UiLayerStack layers, TooltipController tooltipController)
+        UiEngineContext uiEngine, World world, InventoryView inventoryView, InventoryWindowController inventory, MapWindow mapWindow, ContextMenuController contextMenuController, UiLayerStack layers, TooltipController tooltipController, PlacedWindows placedWindows)
     {
-        var abilityScoreController = new AbilityScoreWindowController(uiEngine.ElementPoolService, world, inventoryView, inventory, mapWindow, contextMenuController, tooltipController);
+        var abilityScoreController = new AbilityScoreWindowController(uiEngine.ElementPoolService, world, inventoryView, inventory, mapWindow, contextMenuController, tooltipController, placedWindows);
         abilityScoreController.Initialize(layers);
         return abilityScoreController;
     }
 
     /// <summary>Registers the Diagnostics window's factory here rather than in ElementFactoryRegistry, since only this method has the DiagnosticsEngine it reads.</summary>
     private static DiagnosticsWindowController BuildDiagnosticsWindowController(
-        UiEngineContext uiEngine, EcsContext ecsContext, DiagnosticsEngine? diagnostics, UiLayerStack layers)
+        UiEngineContext uiEngine, EcsContext ecsContext, DiagnosticsEngine? diagnostics, ContextMenuController contextMenuController, UiLayerStack layers, PlacedWindows placedWindows)
     {
         var elementPool = uiEngine.ElementPoolService;
         elementPool.RegisterFactory(() => new DiagnosticsWindow(
             uiEngine.ElementServices, ecsContext.EntityManager, ecsContext.ComponentManager.GetPackedPool<MovementComponent>(), ecsContext.SystemManager.Clock, diagnostics));
-        return new DiagnosticsWindowController(elementPool, layers);
+        return new DiagnosticsWindowController(elementPool, layers, contextMenuController, placedWindows);
     }
 
     /// <summary>Constructs HotbarController -- its Armed Hotkey Summary popup is shown/hidden through the shared TooltipController (built once at the top of Build), not a window of its own. Needs mapViewState/hotbarContent (from BuildStaticHudWindows) and actionTargetingController (constructed at the top of Build, shared with MapWindow's own factory).</summary>

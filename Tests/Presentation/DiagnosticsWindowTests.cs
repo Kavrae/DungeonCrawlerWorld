@@ -22,7 +22,7 @@ public sealed class DiagnosticsWindowTests
     private static readonly KeyboardState F3Down = new(Keys.F3);
     private static readonly Vector2 ScreenSize = new(2000, 2000);
 
-    private sealed record Harness(EcsContext EcsContext, UiLayerStack Layers, ElementPoolService ElementPool, DiagnosticsWindowController Controller, UiInputController Input);
+    private sealed record Harness(EcsContext EcsContext, UiLayerStack Layers, ElementPoolService ElementPool, DiagnosticsWindowController Controller, UiInputController Input, ContextMenuController ContextMenus);
 
     private static Harness BuildHarness(DiagnosticsEngine? diagnostics = null)
     {
@@ -30,9 +30,10 @@ public sealed class DiagnosticsWindowTests
         var elementPool = TestGameElementPools.Create(TestFonts.Shared);
         elementPool.RegisterFactory<DiagnosticsWindow>(() => new DiagnosticsWindow(TestElementServices.For(elementPool), ecsContext.EntityManager, ecsContext.ComponentManager.GetPackedPool<MovementComponent>(), ecsContext.SystemManager.Clock, diagnostics));
         var layers = new UiLayerStack();
-        var controller = new DiagnosticsWindowController(elementPool, layers);
+        var contextMenus = TestElementPoolServiceFactory.CreateContextMenuController(elementPool, layers);
+        var controller = new DiagnosticsWindowController(elementPool, layers, contextMenus, TestPlayerSettings.NewPlacedWindows());
         var input = TestUiInputController.Create(layers, ScreenSize, ecsContext.ComponentManager, TestPlayerQuery.NoPlayer, new EventBus(), new Game.Modules.Inventory.ItemCatalog(), diagnosticsWindowController: controller);
-        return new Harness(ecsContext, layers, elementPool, controller, input);
+        return new Harness(ecsContext, layers, elementPool, controller, input, contextMenus);
     }
 
     private static MouseState MouseAway => new(1999, 1999, 0, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
@@ -41,6 +42,23 @@ public sealed class DiagnosticsWindowTests
     {
         harness.Input.Update(F3Down, MouseAway);
         harness.Input.Update(NoKeys, MouseAway);
+    }
+
+    [TestMethod]
+    public void TheWindow_OpensWhereItWasLeft()
+    {
+        var harness = BuildHarness();
+
+        TestWindowPlaces.AssertOpensWhereItWasLeft(harness.Controller.ToggleDiagnosticsWindow, () => harness.Controller.Window);
+    }
+
+    [TestMethod]
+    public void ResetPlacement_PutsTheWindowBackWhereItOpened()
+    {
+        var harness = BuildHarness();
+        harness.Controller.ToggleDiagnosticsWindow();
+
+        TestWindowPlaces.AssertResetsToWhereItOpened(harness.Controller.Window!, harness.ContextMenus);
     }
 
     [TestMethod]

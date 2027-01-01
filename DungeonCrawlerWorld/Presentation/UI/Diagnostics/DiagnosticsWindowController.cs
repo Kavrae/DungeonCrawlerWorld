@@ -1,3 +1,5 @@
+using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
@@ -11,9 +13,11 @@ namespace Presentation.UI.Diagnostics;
 /// while a menu window is open neither blocks it nor makes it a menu window that keeps the game
 /// paused after the others close (see UiLayerStack.Add).
 /// </remarks>
-public sealed class DiagnosticsWindowController(ElementPoolService elementPoolService, UiLayerStack layers)
+public sealed class DiagnosticsWindowController(ElementPoolService elementPoolService, UiLayerStack layers, ContextMenuController contextMenuController, PlacedWindows placedWindows)
 {
     public DiagnosticsWindow? Window { get; private set; }
+
+    private static Vector2 DefaultPositionOf(Vector2 size) => DiagnosticsWindowChrome.WindowPosition;
 
     public void ToggleDiagnosticsWindow()
     {
@@ -23,12 +27,13 @@ public sealed class DiagnosticsWindowController(ElementPoolService elementPoolSe
             return;
         }
 
+        var (position, size) = placedWindows.BoundsFor(UiLayoutSettings.DiagnosticsPlacement, DiagnosticsWindowChrome.WindowSize, DefaultPositionOf);
         var window = elementPoolService.CreateElement<DiagnosticsWindow>(null, new ElementOptions
         {
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = DiagnosticsWindowChrome.WindowPosition,
-                Size = DiagnosticsWindowChrome.WindowSize,
+                RelativePosition = position,
+                Size = size,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
             Chrome = new ElementChromeOptions
@@ -47,6 +52,8 @@ public sealed class DiagnosticsWindowController(ElementPoolService elementPoolSe
             },
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
+        placedWindows.Follow(window, UiLayoutSettings.DiagnosticsPlacement, DiagnosticsWindowChrome.WindowSize, DefaultPositionOf);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, layers, placedWindows);
         window.Closed += HandleClosed;
         window.Initialize();
         layers.MarkMenuModeExempt(window);

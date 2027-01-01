@@ -338,7 +338,7 @@ public abstract class ContainerInventoryWindow(
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions { RelativePosition = new Vector2(0, GridTop), Size = new Vector2(GridWidth, _gridRows * RowHeight), DisplayMode = ElementDisplayMode.Fixed },
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, ScrollbarVisibility = ScrollbarVisibility.Hidden, CanUserFocus = false },
-            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelContentColor },
+            Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
 
         // Flush against the grid window's bounds: the rows are sized to its cells, with no padding budgeted in.

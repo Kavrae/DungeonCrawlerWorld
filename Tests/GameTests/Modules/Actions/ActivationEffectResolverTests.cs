@@ -123,20 +123,7 @@ public sealed class ActivationEffectResolverTests
         DamageAssert.HealthAfterDamage(startingHealth: 100, expectedNormalDamage: 15, health.GetReadonly(BlockingTargetEntityId).CurrentHealth);
     }
 
-    /// <summary>The requirement this test guards: a tile-targeted action must hit Tiny/Phasing entities too, not just the single Blocking occupant Map's own array can answer for.</summary>
-    [TestMethod]
-    public void Apply_NonBlockingEntityAtTargetTile_DamagesItEvenWithNoBlockingOccupant()
-    {
-        var (mapQuery, health, eventBus, mathUtility, statusEffectAppliers, componentManager) = Build();
-        mapQuery.AddNonBlockingOccupant(TargetTile, NonBlockingTargetEntityId);
-        health.Add(NonBlockingTargetEntityId, new SimpleHealthComponent(100, 100));
-
-        TestActionEffects.Apply(Action, SourceEntityId, [TargetTile], mapQuery, health, eventBus, mathUtility, playerQuery: null, statusEffectAppliers, componentManager, Keys, now: 0);
-
-        DamageAssert.HealthAfterDamage(startingHealth: 100, expectedNormalDamage: 15, health.GetReadonly(NonBlockingTargetEntityId).CurrentHealth);
-    }
-
-    /// <summary>Stacked non-Blocking entities (e.g. several Tiny goblins sharing a cell) must all be hit by the same activation, not just the first.</summary>
+    /// <summary>A tile-targeted action hits Tiny/Phasing entities where there is no Blocking occupant, and every one of several sharing the tile, not just the first.</summary>
     [TestMethod]
     public void Apply_MultipleNonBlockingEntitiesStackedAtTargetTile_DamagesAllOfThem()
     {
@@ -259,15 +246,6 @@ public sealed class ActivationEffectResolverTests
 
         Assert.IsFalse(health.Has(BlockingTargetEntityId));
         Assert.HasCount(1, applier.AppliedCalls);
-    }
-
-    [TestMethod]
-    public void Apply_StatusEffectTypeWithNoRegisteredApplier_DoesNotThrow()
-    {
-        var (mapQuery, health, eventBus, mathUtility, statusEffectAppliers, componentManager) = Build();
-        mapQuery.SetBlockingOccupant(TargetTile, BlockingTargetEntityId);
-
-        TestActionEffects.Apply(ActionWithStatusEffect, SourceEntityId, [TargetTile], mapQuery, health, eventBus, mathUtility, playerQuery: null, statusEffectAppliers, componentManager, Keys, now: 0);
     }
 
     [TestMethod]

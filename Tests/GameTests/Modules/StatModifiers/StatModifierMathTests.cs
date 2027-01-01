@@ -30,35 +30,7 @@ public sealed class StatModifierMathTests
     }
 
     [TestMethod]
-    public void GetEffectiveValues_MatchesGetEffectiveValue_ForEachTargetIndependently_AdditiveOnly()
-    {
-        var pool = CreatePool();
-        pool.Add(0, Modifier(StatModifierTarget.HealthRegen, StatModifierOperation.Additive, 5f));
-        pool.Add(0, Modifier(StatModifierTarget.MaximumHealth, StatModifierOperation.Additive, 50f));
-        var destination = new float[2];
-
-        StatModifierMath.GetEffectiveValues(pool, 0, [(StatModifierTarget.HealthRegen, 10f), (StatModifierTarget.MaximumHealth, 200f)], destination);
-
-        Assert.AreEqual(StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.HealthRegen, 10f), destination[0]);
-        Assert.AreEqual(StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.MaximumHealth, 200f), destination[1]);
-    }
-
-    [TestMethod]
-    public void GetEffectiveValues_MatchesGetEffectiveValue_ForEachTargetIndependently_MultiplicativeOnly()
-    {
-        var pool = CreatePool();
-        pool.Add(0, Modifier(StatModifierTarget.HealthRegen, StatModifierOperation.Multiplicative, 1f));
-        pool.Add(0, Modifier(StatModifierTarget.MaximumHealth, StatModifierOperation.Multiplicative, -0.5f));
-        var destination = new float[2];
-
-        StatModifierMath.GetEffectiveValues(pool, 0, [(StatModifierTarget.HealthRegen, 10f), (StatModifierTarget.MaximumHealth, 200f)], destination);
-
-        Assert.AreEqual(StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.HealthRegen, 10f), destination[0]);
-        Assert.AreEqual(StatModifierMath.GetEffectiveValue(pool, 0, StatModifierTarget.MaximumHealth, 200f), destination[1]);
-    }
-
-    [TestMethod]
-    public void GetEffectiveValues_MatchesGetEffectiveValue_BothAdditiveAndMultiplicative()
+    public void GetEffectiveValues_MatchesGetEffectiveValue_ForEachTargetIndependently()
     {
         var pool = CreatePool();
         pool.Add(0, Modifier(StatModifierTarget.HealthRegen, StatModifierOperation.Additive, 5f));

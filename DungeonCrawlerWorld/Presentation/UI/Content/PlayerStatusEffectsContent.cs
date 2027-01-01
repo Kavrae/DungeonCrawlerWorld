@@ -58,7 +58,7 @@ public sealed class PlayerStatusEffectsContent(
     /// <summary>An icon's side.</summary>
     public static readonly float IconSize = 24f;
 
-    private const float IconSpacing = 1f;
+    internal const float IconSpacing = 1f;
 
     private const float RowSpacing = 2f;
 

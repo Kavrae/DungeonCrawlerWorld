@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Inventory;
 using Presentation.UI.Shops;
 using UIEngine.Geometry;
@@ -44,7 +45,8 @@ public sealed class TradeWindowController(
     MapWindow mapWindow,
     int tradeOfferPlayerEntityId,
     int tradeOfferShopEntityId,
-    ElementGroup itemWindows)
+    ElementGroup itemWindows,
+    PlacedWindows placedWindows)
 {
     /// <summary>
     /// Which of the four ways this window can close is currently in flight -- read (and reset back
@@ -85,7 +87,8 @@ public sealed class TradeWindowController(
 
     /// <summary>
     /// Opens the trade window, then puts the player's own inventory window (left), it and the
-    /// just-opened shop window (right) in a row, top edges aligned (TradeWindowRow). Subscribes
+    /// just-opened shop window (right) in a row, top edges aligned (TradeWindowRow), except each the
+    /// player has moved in a trade, which goes where they left it. Subscribes
     /// to the inventory window's own Closed event in addition to relying on ShopWindowController.OnClosed: if the player's
     /// inventory window could close and reopen fresh while a trade with one shop is still
     /// mid-flight, walking up to a second, different shop must never resume or get confused by
@@ -119,21 +122,46 @@ public sealed class TradeWindowController(
         window.OnCancelClicked = HandleCancelClicked;
         window.OnCompleteClicked = HandleCompleteClicked;
         window.Closed += HandleWindowClosed;
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _layers, placedWindows);
         window.Initialize();
         _layers.Add(UiLayer.DynamicHud, window);
         itemWindows.Join(window);
 
-        var row = TradeWindowRow.Plan(mapWindow.CurrentSize, inventoryWindow.CurrentSize, window.CurrentSize, shopWindowController.Window?.CurrentSize ?? Vector2.Zero);
-        window.SetRelativePosition(row.Trade);
-        NarrowTo(inventoryWindow, row.InventoryWidth);
-        inventoryWindow.SetRelativePosition(row.Inventory);
-        shopWindowController.SetPosition(row.Shop);
+        var row = PlaceInventory(inventoryWindow, window.CurrentSize, shopWindowController.Window?.CurrentSize ?? Vector2.Zero);
+        window.SetRelativePosition(placedWindows.PositionFor(UiLayoutSettings.TradePlacement, window.CurrentSize, _ => row.Trade));
+        placedWindows.FollowPosition(window, UiLayoutSettings.TradePlacement, _ => row.Trade);
+        shopWindowController.PlaceInTrade(row.Shop);
 
         _window = window;
         _pendingCloseReason = CloseReason.Direct;
         _subscribedInventoryWindow = inventoryWindow;
         inventoryWindow.Closed += HandleInventoryWindowClosed;
+    }
+
+    /// <summary>Puts the Inventory window where the player left it in a trade, otherwise in the row, and saves it as a trade's place until it closes, which the trade's end does.</summary>
+    /// <remarks>
+    /// It is narrowed first, because that lowers its minimum width: otherwise a narrow width saved in a trade would open no narrower than the usual minimum.
+    /// A wider saved size with no saved position still opens in the row, so the row is planned again with it, and it opens no wider than the row has room for.
+    /// </remarks>
+    /// <returns>The row the trade and shop windows go in.</returns>
+    private TradeWindowRow PlaceInventory(InventoryManagementWindow inventoryWindow, Vector2 tradeSize, Vector2 shopSize)
+    {
+        var setting = UiLayoutSettings.InventoryInTradePlacement;
+        var defaultRow = TradeWindowRow.Plan(mapWindow.CurrentSize, inventoryWindow.CurrentSize, tradeSize, shopSize);
+        NarrowTo(inventoryWindow, defaultRow.InventoryWidth);
+        var defaultSize = inventoryWindow.CurrentSize;
+        var (position, size) = placedWindows.BoundsFor(setting, defaultSize, _ => defaultRow.Inventory, inventoryWindow.MinimumSize);
+        var row = defaultRow;
+        if (size.X > defaultSize.X && !placedWindows.HasSavedPosition(setting))
+        {
+            row = TradeWindowRow.Plan(mapWindow.CurrentSize, size, tradeSize, shopSize);
+            size.X = row.InventoryWidth;
+            position = placedWindows.PositionFor(setting, size, _ => row.Inventory);
+        }
+
+        inventoryWindow.SetBounds(position, size);
+        placedWindows.Follow(inventoryWindow, setting, defaultSize, _ => defaultRow.Inventory);
+        return row;
     }
 
     /// <summary>Makes inventoryWindow width wide if it is wider, below its usual minimum if need be; it opens at its usual width again, since a trade closes it.</summary>

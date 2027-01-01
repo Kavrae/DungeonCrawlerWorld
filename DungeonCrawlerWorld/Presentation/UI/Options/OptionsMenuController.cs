@@ -10,7 +10,8 @@ namespace Presentation.UI.Options;
 /// <remarks>
 /// While the menu is open, whatever runs a menu command that opens a window -- an entry, its hotkey, the sidebar -- puts that
 /// window at the menu's right and closes the one before it, since all of them run it through MenuCommandCatalog.TryRun. The
-/// Settings window, which only its own entry opens, takes the same place. The menu moves left when the window needs the room, and stays there until it closes. Closing the menu closes that window.
+/// Settings window, which only its own entry opens, takes the same place. The menu moves left when the window needs the room, and stays there until it closes.
+/// A window the player made too wide to fit is narrowed while it is there, which isn't saved. Closing the menu closes that window.
 /// </remarks>
 public sealed class OptionsMenuController
 {
@@ -23,7 +24,7 @@ public sealed class OptionsMenuController
     private Window? _windowBeside;
 
     /// <param name="exitGame">Closes the game.</param>
-    public OptionsMenuController(ElementPoolService elementPoolService, UiLayerStack layers, Vector2 screenSize, MenuCommandCatalog menuCommands, Action exitGame)
+    public OptionsMenuController(ElementPoolService elementPoolService, UiLayerStack layers, Vector2 screenSize, MenuCommandCatalog menuCommands, PlacedWindows placedWindows, Action exitGame)
     {
         _elementPoolService = elementPoolService;
         _layers = layers;
@@ -32,6 +33,7 @@ public sealed class OptionsMenuController
         _menu = new WindowLifecycle<OptionsMenuWindow>(CreateMenu, static () => false, layers, () => _windowBeside?.Close());
         _settings = new WindowLifecycle<SettingsWindow>(CreateSettings, static () => false, layers, static () => { });
         menuCommands.CommandRan += PlaceWindowOf;
+        placedWindows.WasReset += PlaceAgain;
     }
 
     /// <summary>Gives an element keyboard focus; wired by ShellBootstrapper once the input controller exists.</summary>
@@ -99,9 +101,7 @@ public sealed class OptionsMenuController
             previous?.Close();
             window.Closed += HandleWindowClosed;
 
-            var plan = OptionsMenuLayout.Plan(_screenSize, menu.RelativePosition, menu.CurrentSize, window.CurrentSize);
-            menu.SetRelativePosition(plan.MenuPosition);
-            window.SetRelativePosition(plan.WindowPosition);
+            FitBeside(menu, window);
             menu.OpenEntry = entry;
         }
 
@@ -109,6 +109,27 @@ public sealed class OptionsMenuController
         {
             Focus(entry);
         }
+    }
+
+    private void PlaceAgain(Window window)
+    {
+        if (_menu.Window is { } menu && ReferenceEquals(window, _windowBeside))
+        {
+            FitBeside(menu, window);
+        }
+    }
+
+    private void FitBeside(OptionsMenuWindow menu, Window window)
+    {
+        var widest = OptionsMenuLayout.WidestBeside(_screenSize, menu.CurrentSize);
+        if (window.CanUserResize && window.CurrentSize.X > widest)
+        {
+            window.SetSize(new Vector2(widest, window.CurrentSize.Y));
+        }
+
+        var plan = OptionsMenuLayout.Plan(_screenSize, menu.RelativePosition, menu.CurrentSize, window.CurrentSize);
+        menu.SetRelativePosition(plan.MenuPosition);
+        window.SetRelativePosition(plan.WindowPosition);
     }
 
     private void HandleWindowClosed(Element closedWindow)

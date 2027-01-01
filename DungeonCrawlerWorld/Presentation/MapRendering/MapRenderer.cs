@@ -49,7 +49,7 @@ public sealed class MapRenderer : IDisposable
     private const int AreaRingCycleFrames = 60;
 
     private const float HealthBarWidthFraction = 0.9f;
-    private const int HealthBarHeightPixels = 4;
+    internal const int HealthBarHeightPixels = 4;
 
     /// <summary>Fraction of a single tile's own size (not the corpse's own possibly-multi-tile footprint) -- anchored to the tile's top-right corner.</summary>
     private const float LootBagBadgeSizeFraction = 0.4f;

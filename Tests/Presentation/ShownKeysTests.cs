@@ -1,3 +1,4 @@
+using FontStashSharp;
 using Game.Modules.Actions;
 using Microsoft.Xna.Framework.Input;
 using Presentation.Input;
@@ -53,19 +54,26 @@ public sealed class ShownKeysTests
     }
 
     [TestMethod]
-    [DataRow("⬆1", true)]
-    [DataRow("^⬆PgUp", false)]
-    [DataRow("^⬆Bksp", false)]
-    [DataRow("^⬆NumLk", false)]
-    [DataRow("^⬆F12", null)]
-    public void AnOrdinaryKeysName_IsNeverCut_AndAShortOneIsNeverShrunk(string name, bool? isOrdinarySize)
+    public void AKeysName_IsShrunkBeforeItIsCut_AndNeitherWhereItFits()
     {
-        var (text, font) = new HotkeyKeyLabel(TestFonts.Shared).FitTo(name, (int)InventoryGridContent.CellSize.X - 2);
+        const string name = "^⬆PgUp";
+        var keyLabel = new HotkeyKeyLabel(TestFonts.Shared);
+        var ordinaryFont = HotkeyKeyLabel.FontFrom(TestFonts.Shared);
+        var smallestFont = TestFonts.Shared.GetFont(HotkeyKeyLabel.SmallestFontSize);
 
-        Assert.AreEqual(name, text);
-        if (isOrdinarySize is { } expected)
-        {
-            Assert.AreEqual(expected, font.LineHeight == HotkeyKeyLabel.FontFrom(TestFonts.Shared).LineHeight);
-        }
+        var whereItFits = keyLabel.FitTo(name, WidthFor(ordinaryFont));
+        Assert.AreEqual(name, whereItFits.Text);
+        Assert.AreEqual(ordinaryFont.LineHeight, whereItFits.Font.LineHeight);
+
+        var whereOnlyTheSmallestFits = keyLabel.FitTo(name, WidthFor(smallestFont));
+        Assert.AreEqual(name, whereOnlyTheSmallestFits.Text);
+        Assert.IsLessThan(ordinaryFont.LineHeight, whereOnlyTheSmallestFits.Font.LineHeight);
+
+        var whereNothingFits = keyLabel.FitTo(name, WidthFor(smallestFont) / 2);
+        Assert.StartsWith(whereNothingFits.Text, name);
+        Assert.IsLessThan(name.Length, whereNothingFits.Text.Length);
+        Assert.AreEqual(smallestFont.LineHeight, whereNothingFits.Font.LineHeight);
+
+        static int WidthFor(SpriteFontBase font) => (int)MathF.Ceiling(font.MeasureString(name).X + HotkeyKeyLabel.Padding.X);
     }
 }

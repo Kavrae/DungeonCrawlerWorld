@@ -13,7 +13,7 @@ public sealed class HotkeyKeyLabel(FontService fontService)
     /// <summary>How far in from the top-left corner of the slot's or cell's area inside its border the key sits.</summary>
     public static readonly Vector2 Padding = new(2f, 0f);
 
-    private const int SmallestFontSize = 7;
+    internal const int SmallestFontSize = 7;
 
     private static int OrdinaryFontSize => (int)(HotbarContent.SlotSize.Y * GameFontChrome.HotbarOverlayFontFraction);
 

@@ -109,6 +109,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
         _lastAdminModeOn = AdminMode.IsOn;
         BuildColumns();
         RefreshAllColumns();
+        ContentResized += _ => LayOutColumns();
         _abilityScoreVersionWatcher.HasChanged(GetAbilityScoreVersion());
         _statModifierVersionWatcher.HasChanged(GetStatModifierVersion());
     }
@@ -253,18 +254,14 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
         // (see ChildContentPadding's own doc comment: gated on CanContainChildren alone, so this
         // reads correctly even immediately after ClearColumns, while still transiently childless).
         // Only the internal header-to-list gap remains this method's own concern, via WindowChrome.Gap.
-        var usableWidth = ContentSize.X - ColumnGap * (columnCount - 1);
-        var columnWidth = usableWidth / columnCount;
-        var listHeight = ContentSize.Y - HeaderHeight - WindowChrome.Gap;
-
         for (var index = 0; index < columnCount; index++)
         {
-            var columnX = index * (columnWidth + ColumnGap);
+            var (headerBounds, listBounds) = ComputeColumnBounds(index, columnCount);
 
             var header = ElementPoolService.CreateElement<AbilityScoreColumnHeader>(this, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = false },
-                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(columnX, 0), Size = new Vector2(columnWidth, HeaderHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Layout = new ElementLayoutOptions { RelativePosition = headerBounds.Position, Size = headerBounds.Size, DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = ColumnColor },
             });
@@ -275,7 +272,7 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
             var listWindow = ElementPoolService.CreateElement<Window>(this, new ElementOptions
             {
                 Hierarchy = new ElementHierarchyOptions { CanContainChildren = true, ChildrenTileMode = ChildElementTileMode.Vertical },
-                Layout = new ElementLayoutOptions { RelativePosition = new Vector2(columnX, HeaderHeight + WindowChrome.Gap), Size = new Vector2(columnWidth, listHeight), DisplayMode = ElementDisplayMode.Fixed },
+                Layout = new ElementLayoutOptions { RelativePosition = listBounds.Position, Size = listBounds.Size, DisplayMode = ElementDisplayMode.Fixed },
                 Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserScrollVertical = true, CanUserFocus = false },
                 Content = new ElementContentOptions { ContentColor = ColumnColor },
             });
@@ -287,6 +284,35 @@ public sealed class AbilityScoreWindow(ElementServices services, AbilityScoreVie
 
     /// <summary>CloseAllChildren recursively closes an element's entire subtree (see ElementPoolService.CloseElement), so closing this window's own direct children (headers, list-windows) already reaches each list-window's rows/separators too. Doesn't touch _columnHeaders/_columnListWindows themselves -- BuildColumns (the only caller) immediately reallocates both right after this returns.</summary>
     private void ClearColumns() => ElementPoolService.CloseAllChildren(this);
+
+    private ((Vector2 Position, Vector2 Size) Header, (Vector2 Position, Vector2 Size) List) ComputeColumnBounds(int index, int columnCount)
+    {
+        var columnWidth = MathF.Max(0f, (ContentSize.X - ColumnGap * (columnCount - 1)) / columnCount);
+        var columnX = index * (columnWidth + ColumnGap);
+        var listTop = HeaderHeight + WindowChrome.Gap;
+        return ((new Vector2(columnX, 0), new Vector2(columnWidth, HeaderHeight)),
+            (new Vector2(columnX, listTop), new Vector2(columnWidth, MathF.Max(0f, ContentSize.Y - listTop))));
+    }
+
+    /// <summary>Fits the columns there are, and their rows, to the content area's size.</summary>
+    private void LayOutColumns()
+    {
+        for (var index = 0; index < _columnHeaders.Length; index++)
+        {
+            var (headerBounds, listBounds) = ComputeColumnBounds(index, _columnHeaders.Length);
+            _columnHeaders[index].SetBounds(headerBounds.Position, headerBounds.Size);
+
+            var listWindow = _columnListWindows[index];
+            listWindow.SetBounds(listBounds.Position, listBounds.Size);
+            using (listWindow.BeginLayoutBatch())
+            {
+                foreach (var row in listWindow.ChildElements)
+                {
+                    row.SetSize(new Vector2(listWindow.ContentSize.X, row.OriginalSize.Y));
+                }
+            }
+        }
+    }
 
     private void RefreshAllColumns()
     {

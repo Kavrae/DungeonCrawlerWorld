@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Game.Modules.Death;
+using Presentation.Settings;
 using Presentation.UI.Inventory;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
@@ -31,7 +32,8 @@ public sealed class SecondaryInventoryWindowController(
     InventoryWindowController inventoryWindowController,
     ContextMenuController contextMenuController,
     MapWindow mapWindow,
-    ElementGroup itemWindows)
+    ElementGroup itemWindows,
+    PlacedWindows placedWindows)
 {
     private TargetedWindowLifecycle<SecondaryInventoryWindow> _slot = null!;
     private bool _keepsInventoryOpen;
@@ -47,7 +49,7 @@ public sealed class SecondaryInventoryWindowController(
 
     public void Initialize(UiLayerStack layers)
     {
-        _slot = new TargetedWindowLifecycle<SecondaryInventoryWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, () =>
+        _slot = new TargetedWindowLifecycle<SecondaryInventoryWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, placedWindows, UiLayoutSettings.LootPlacement, () =>
         {
             if (!_keepsInventoryOpen)
             {

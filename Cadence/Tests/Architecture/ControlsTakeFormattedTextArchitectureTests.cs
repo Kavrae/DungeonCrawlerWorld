@@ -72,6 +72,8 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
         ["SearchableChoiceField.CommittedText"] = Value,
         ["SearchableChoiceField.Configure(freeText)"] = Value,
         ["SearchableChoiceField.SetValue(freeText)"] = Value,
+        ["WindowPlacement.Parse(text)"] = SavedText,
+        ["WindowPlacement.TryParse(text)"] = SavedText,
 
         ["AskForText.BeginInvoke(saved)"] = TypedText,
         ["AskForText.Invoke(saved)"] = TypedText,
@@ -109,6 +111,7 @@ public sealed class ControlsTakeFormattedTextArchitectureTests
     private const string Value = "A value being edited or compared, which is the characters alone.";
     private const string TypedText = "What the user typed, which is never formatted.";
     private const string ClipboardText = "The clipboard's text, which holds characters alone.";
+    private const string SavedText = "A setting's text in its file, which no control shows.";
 
     [TestMethod]
     public void EveryPublicString_IsListedWithWhyItIsPlain()

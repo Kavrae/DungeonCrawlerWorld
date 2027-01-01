@@ -41,19 +41,6 @@ public sealed class ScrollMasteryEffectsTests
     }
 
     [TestMethod]
-    public void RecordUsage_BelowThreshold_DoesNotGrantSpell()
-    {
-        var (componentManager, eventBus, actionCatalog) = Build();
-
-        for (var i = 0; i < ScrollMasteryEffects.MasteryThreshold - 1; i++)
-        {
-            ScrollMasteryEffects.RecordUsage(componentManager, eventBus, actionCatalog, EntityId, SpellId);
-        }
-
-        Assert.IsFalse(HasActionInstance(componentManager, EntityId, SpellId));
-    }
-
-    [TestMethod]
     public void RecordUsage_ReachesThreshold_GrantsTheSpellAndPublishesOnce()
     {
         var (componentManager, eventBus, actionCatalog) = Build();

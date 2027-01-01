@@ -1,7 +1,7 @@
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Inventory;
 using UIEngine.UI;
-using UIEngine.UI.ColorPalettes;
 
 namespace Presentation.UI.Shops;
 
@@ -19,7 +19,8 @@ public sealed class ShopWindowController(
     InventoryWindowController inventoryWindowController,
     ContextMenuController contextMenuController,
     MapWindow mapWindow,
-    ElementGroup itemWindows)
+    ElementGroup itemWindows,
+    PlacedWindows placedWindows)
 {
     private TargetedWindowLifecycle<ShopWindow> _slot = null!;
 
@@ -38,12 +39,19 @@ public sealed class ShopWindowController(
     /// <summary>Closes the currently-open shop window, if any -- a no-op otherwise. See SecondaryInventoryWindowController.CloseIfOpen's own doc comment for why ItemWindowCoordinator needs this (mutual exclusion with a corpse/container window).</summary>
     public void CloseIfOpen() => _slot.CloseIfOpen();
 
-    /// <summary>Repositions the currently-open shop window, if any -- a no-op otherwise. Lets TradeWindowController re-anchor the shop window beside the trade window once the trade window's own final size is known without this controller needing to expose the Window instance itself.</summary>
-    public void SetPosition(Vector2 position) => _slot.SetPosition(position);
+    /// <summary>Puts the open shop window, if any, where the player left it, otherwise at defaultPosition: its place beside the trade window, which TradeWindowController knows only once that window has its size.</summary>
+    public void PlaceInTrade(Vector2 defaultPosition)
+    {
+        if (_slot.Window is { } window)
+        {
+            window.SetRelativePosition(placedWindows.PositionFor(UiLayoutSettings.ShopPlacement, window.CurrentSize, _ => defaultPosition));
+            placedWindows.FollowPosition(window, UiLayoutSettings.ShopPlacement, _ => defaultPosition);
+        }
+    }
 
     public void Initialize(UiLayerStack layers)
     {
-        _slot = new TargetedWindowLifecycle<ShopWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, () =>
+        _slot = new TargetedWindowLifecycle<ShopWindow>(inventoryWindowController, layers, contextMenuController, itemWindows, placedWindows, UiLayoutSettings.ShopPlacement, () =>
         {
             mapViewState.OpenShopEntityId = null;
             OnClosed?.Invoke();

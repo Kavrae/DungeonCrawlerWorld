@@ -50,7 +50,8 @@ public sealed class ItemWindowCoordinator
         LootboxCommands lootboxCommands,
         ReservedEntityIds reservedEntityIds,
         ComparisonWindowController comparisonWindow,
-        DetailsContentFactory contents)
+        DetailsContentFactory contents,
+        PlacedWindows placedWindows)
     {
         ItemDetailsMode = shellServices.DetailsMode;
         var layers = shellServices.Layers;
@@ -59,16 +60,16 @@ public sealed class ItemWindowCoordinator
         _mapViewState = shellServices.MapViewState;
         var itemWindows = new ElementGroup();
 
-        Inventory = new InventoryWindowController(elementPoolService, world, inventoryView, mapWindow, contextMenuController, itemWindows);
+        Inventory = new InventoryWindowController(elementPoolService, world, inventoryView, mapWindow, contextMenuController, itemWindows, placedWindows);
         Inventory.Initialize(layers);
 
-        _secondaryInventory = new SecondaryInventoryWindowController(elementPoolService, lootCommands, Inventory, contextMenuController, mapWindow, itemWindows);
+        _secondaryInventory = new SecondaryInventoryWindowController(elementPoolService, lootCommands, Inventory, contextMenuController, mapWindow, itemWindows, placedWindows);
         _secondaryInventory.Initialize(layers);
 
-        _shop = new ShopWindowController(elementPoolService, _mapViewState, Inventory, contextMenuController, mapWindow, itemWindows);
+        _shop = new ShopWindowController(elementPoolService, _mapViewState, Inventory, contextMenuController, mapWindow, itemWindows, placedWindows);
         _shop.Initialize(layers);
 
-        var trade = new TradeWindowController(elementPoolService, Inventory, _shop, contextMenuController, mapWindow, reservedEntityIds.TradeOfferPlayerEntityId, reservedEntityIds.TradeOfferShopEntityId, itemWindows);
+        var trade = new TradeWindowController(elementPoolService, Inventory, _shop, contextMenuController, mapWindow, reservedEntityIds.TradeOfferPlayerEntityId, reservedEntityIds.TradeOfferShopEntityId, itemWindows, placedWindows);
         trade.Initialize(layers);
         _shop.OnOpened = trade.Open;
         _shop.OnClosed = trade.CloseForShopClosed;
@@ -91,7 +92,7 @@ public sealed class ItemWindowCoordinator
 
         Inventory.OnActivateRequested = (_, stackInstanceId) => actionTargetingController.ArmItemFromStack(stackInstanceId);
 
-        var lootboxResults = new LootboxResultsWindowController(elementPoolService, lootboxCatalog, itemCatalog, tooltipController, contextMenuController, Inventory, mapWindow, world, itemWindows);
+        var lootboxResults = new LootboxResultsWindowController(elementPoolService, lootboxCatalog, itemCatalog, tooltipController, contextMenuController, Inventory, mapWindow, world, itemWindows, placedWindows);
         lootboxResults.Initialize(layers);
         Inventory.OnOpenLootboxesRequested = entityId => lootboxResults.Show(lootboxCommands.OpenAll(entityId));
         lootboxResults.OnRewardClicked = reward =>

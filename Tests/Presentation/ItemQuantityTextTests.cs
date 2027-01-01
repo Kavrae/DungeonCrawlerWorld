@@ -34,7 +34,7 @@ public sealed class ItemQuantityTextTests
         var textSize = new Vector2(18, 12);
 
         var shadow = ItemIconRenderer.BottomAlignedPosition(textSize, new Vector2(content.X, content.Y), new Vector2(content.Width, content.Height), alignRight: false);
-        var digits = shadow - Vector2.One;
+        var digits = shadow + ItemIconRenderer.QuantityShadowOffset;
 
         Assert.AreEqual(HotkeyKeyLabel.Padding.X, digits.X - content.X);
         Assert.AreEqual(GlowRenderer.FadeRingCount, content.Bottom - (digits.Y + textSize.Y));

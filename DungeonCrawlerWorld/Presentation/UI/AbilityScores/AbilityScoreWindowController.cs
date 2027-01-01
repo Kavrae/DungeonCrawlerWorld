@@ -1,6 +1,7 @@
 using Game.Views;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using Presentation.UI.Inventory;
 using UIEngine.Geometry;
@@ -21,7 +22,8 @@ public sealed class AbilityScoreWindowController(
     InventoryWindowController inventory,
     MapWindow mapWindow,
     ContextMenuController contextMenuController,
-    TooltipController tooltipController)
+    TooltipController tooltipController,
+    PlacedWindows placedWindows)
 {
     /// <summary>Wide enough for each column to read a source's name.</summary>
     private const float WindowWidth = 817f;
@@ -45,26 +47,27 @@ public sealed class AbilityScoreWindowController(
     public bool IsInventoryDisabled() => inventoryView.IsInventoryDisabled(world.PlayerEntityId);
 
     /// <summary>
-    /// Anchored to the live Inventory window's own Rectangle when it's open, so this follows
+    /// Where the window opens until the player moves it: anchored to the live Inventory window's own Rectangle when it's open, so this follows
     /// Inventory if it's been dragged. Falls back to a fixed position beside InventoryChrome's
     /// own WindowPosition when Inventory isn't open (no live window to anchor to) -- still
     /// clamped to screen either way.
     /// </summary>
+    private Vector2 DefaultPositionOf(Vector2 size) => inventory.PlayerInventoryWindow is { } playerWindow
+        ? WindowCascadePlacement.ComputePosition(playerWindow.Rectangle, size, 0, mapWindow.CurrentSize)
+        : RectangleClamp.ClampInside(new Vector2(InventoryChrome.WindowPosition.X + InventoryChrome.WindowWidth + WindowCascadePlacement.Gap, InventoryChrome.WindowPosition.Y), size, mapWindow.CurrentSize);
+
     private AbilityScoreWindow CreateAbilityScoreWindow()
     {
-        var childSize = new Vector2(WindowWidth, InventoryChrome.WindowHeight);
-
-        var relativePosition = inventory.PlayerInventoryWindow is { } playerWindow
-            ? WindowCascadePlacement.ComputePosition(playerWindow.Rectangle, childSize, 0, mapWindow.CurrentSize)
-            : RectangleClamp.ClampInside(new Vector2(InventoryChrome.WindowPosition.X + InventoryChrome.WindowWidth + WindowCascadePlacement.Gap, InventoryChrome.WindowPosition.Y), childSize, mapWindow.CurrentSize);
+        var defaultSize = new Vector2(WindowWidth, InventoryChrome.WindowHeight);
+        var (position, size) = placedWindows.BoundsFor(UiLayoutSettings.AbilityScoresPlacement, defaultSize, DefaultPositionOf);
 
         var window = elementPoolService.CreateElement<AbilityScoreWindow>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = relativePosition,
-                Size = childSize,
+                RelativePosition = position,
+                Size = size,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
             Chrome = new ElementChromeOptions
@@ -82,7 +85,8 @@ public sealed class AbilityScoreWindowController(
         });
         window.Configure(world.PlayerEntityId, tooltipController);
         window.Closed += _ => tooltipController.Hide(window); // Closing the Stats window mid-hover shouldn't leave the popup stranded.
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
+        placedWindows.Follow(window, UiLayoutSettings.AbilityScoresPlacement, defaultSize, DefaultPositionOf);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _layers, placedWindows);
         return window;
     }
 }

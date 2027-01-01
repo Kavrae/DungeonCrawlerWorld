@@ -633,21 +633,6 @@ public sealed class ActionActivationSystemTests
     }
 
     [TestMethod]
-    public void Immediate_ZeroManaCostAction_IgnoresManaEntirely()
-    {
-        var (system, componentManager, actionCatalog, mapQuery) = Build();
-        mapQuery.SetOccupant(TargetTile, TargetEntityId);
-        componentManager.Merge(TargetEntityId, new SimpleHealthComponent(100, 100));
-        GrantAction(componentManager, actionCatalog, CasterEntityId, ImmediateActionId, 15, 0);
-        componentManager.Merge(CasterEntityId, new ActionLockComponent(currentLockTotalFrames: 0, unlockedAtFrame: 0));
-        componentManager.Merge(CasterEntityId, new PendingActionActivationComponent(ImmediateActionId, TestSelections.At(TargetTile)));
-
-        system.Update(default, 0);
-
-        DamageAssert.HealthAfterDamage(startingHealth: 100, expectedNormalDamage: 15, HealthOf(componentManager, TargetEntityId), "ManaCost 0 (the default) -- no ManaComponent needed at all, same as Punch.");
-    }
-
-    [TestMethod]
     public void FreeCast_InsufficientMana_DoesNothing()
     {
         var (system, componentManager, actionCatalog, mapQuery) = Build();

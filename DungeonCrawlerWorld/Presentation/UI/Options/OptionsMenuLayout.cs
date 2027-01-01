@@ -14,6 +14,10 @@ public static class OptionsMenuLayout
     public static Vector2 Centre(Vector2 screenSize, Vector2 menuSize) =>
         Vector2.Max(Vector2.Zero, Rounded((screenSize - menuSize) / 2f));
 
+    /// <summary>The widest a window can be and still fit beside the menu.</summary>
+    public static float WidestBeside(Vector2 screenSize, Vector2 menuSize) =>
+        screenSize.X - menuSize.X - OptionsMenuChrome.WindowGap - 2f * OptionsMenuChrome.ScreenMargin;
+
     /// <summary>Where the menu, now at menuPosition, and a window opening at its right go.</summary>
     /// <remarks>
     /// The window is centred on the menu vertically. On a screen too narrow for both, the menu stops at the left edge and the

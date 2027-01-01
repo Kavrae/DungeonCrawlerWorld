@@ -85,7 +85,7 @@ public sealed class HealthWindowControllerTests
         pool.RegisterFactory<FractionBarElement>(() => new FractionBarElement(TestElementServices.For(pool, fontService)));
 
         var contextMenuController = TestElementPoolServiceFactory.CreateContextMenuController(pool, layers);
-        var health = new HealthWindowController(pool, world, contextMenuController);
+        var health = new HealthWindowController(pool, world, contextMenuController, TestPlayerSettings.NewPlacedWindows());
         health.Initialize(layers);
 
         var input = TestUiInputController.Create(layers, new Vector2(2000, 2000), componentManager, world, new EventBus(), itemCatalog, pointerState: pointerState, contextMenuController: contextMenuController);
@@ -116,6 +116,22 @@ public sealed class HealthWindowControllerTests
 
     private static TextWindow FindRow(HealthWindow window, string textFragment) =>
         SelfAndDescendants(window).OfType<TextWindow>().Last(row => row.OriginalText.Contains(textFragment));
+
+    [TestMethod]
+    public void TheWindow_OpensWhereItWasLeft()
+    {
+        var harness = BuildHarness();
+
+        TestWindowPlaces.AssertOpensWhereItWasLeft(harness.Health.ToggleHealthWindow, () => harness.Health.Window);
+    }
+
+    [TestMethod]
+    public void ResetPlacement_PutsTheWindowBackWhereItOpened()
+    {
+        var harness = BuildHarness();
+
+        TestWindowPlaces.AssertResetsToWhereItOpened(OpenWindow(harness), harness.ContextMenus);
+    }
 
     [TestMethod]
     public void HoveringATerrainSourcedModifierRow_ShowsItsTitledTooltip_AndMovingOffHidesIt()

@@ -28,5 +28,8 @@
   - `WindowPalette`/`FontChrome` hold only what the framework reads; the game's own are `GameWindowPalette`/`GameFontChrome`. Tests: `Cadence/Tests/UIEngine`.
 - **Content that recreates its children for `ContentSize` goes through `ContentRebuild`**, never its own `ContentResized` handler: the children can add the scrollbar that raises it, mid-build (IMPLEMENTATION-NOTES "Scrollbars"). Only moving or resizing children needs no more than the event.
 - **A hover popup waits `HoverDelays.FramesFor`**, never a number of its own: `Immediate` for a short tooltip, `Delayed` for one large enough to be in the way, which the user can set.
+- **A window the user can move opens through `PlacedWindows`**, with a `UserSetting<WindowPlacement>` of its own: `BoundsFor` and `Follow`, or `PositionFor` and
+  `FollowPosition` when what it shows decides its size. Only the user's own drag is saved (`Element.PlacedByUser`, raised as they let go), so code may move or
+  resize a window and nothing is saved (IMPLEMENTATION-NOTES "Window placement").
 - **An element kept past the call it was given in is held as a `HeldElement`**, whose `Current` is null once it has been closed: the pool hands the same instance out again as something else.
 - Shaders: `Cadence/UIEngine/Shaders/*.fx`, compiled by the Windows SDK's `fxc` to `fx_2_0` (`.fxb`, embedded in UIEngine) and checked in with the source's SHA-256 (`.fxb.sha256`). A build recompiles a changed source when `fxc` is found (the SDK's newest, or `-p:FxcPath=`) and fails when it isn't; never hand-edit a `.fxb` or its hash. `.gitattributes` keeps them byte-exact.

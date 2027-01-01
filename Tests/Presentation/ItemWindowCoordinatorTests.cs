@@ -48,6 +48,7 @@ public sealed class ItemWindowCoordinatorTests
     private const int ShopEntityId = 3;
     private const int TradeOfferPlayerEntityId = 4;
     private const int TradeOfferShopEntityId = 5;
+    private const int OtherContainerEntityId = 6;
 
     private static readonly Guid PotionItemId = Guid.NewGuid();
 
@@ -143,7 +144,8 @@ public sealed class ItemWindowCoordinatorTests
             new LootboxCommands(new LootboxOpener(componentManager, lootboxCatalog, itemCatalog, seed: 1)),
             mapViewState.ReservedEntityIds,
             comparisonWindow,
-            detailsContents);
+            detailsContents,
+            TestPlayerSettings.NewPlacedWindows());
 
         return new Harness(coordinator, mapHarness.MapWindow, mapViewState, componentManager, layers, itemCatalog, contextMenuController, terrain, pointerState, shellServices.ItemHoverDetails, comparisonWindow, shellServices.AmountPrompt, definitions);
     }
@@ -175,6 +177,193 @@ public sealed class ItemWindowCoordinatorTests
         Assert.AreEqual(ShopEntityId, OpenSecondaryTarget(harness));
         Assert.AreEqual(ShopEntityId, harness.MapViewState.OpenShopEntityId);
     }
+
+    [TestMethod]
+    public void TheInventory_OpensWhereItWasLeft()
+    {
+        var harness = Build();
+
+        TestWindowPlaces.AssertOpensWhereItWasLeft(harness.Coordinator.Inventory.OpenInventoryWindow, () => harness.Coordinator.Inventory.PlayerInventoryWindow);
+    }
+
+    [TestMethod]
+    public void ATradeOrAComparison_MovingTheInventory_DoesNotChangeWhereItOpens()
+    {
+        var harness = Build();
+        var anchorStackId = InventoryActions.AddItem(harness.ComponentManager, PlayerEntityId, PotionItemId, quantity: 1);
+        var inventory = harness.Coordinator.Inventory;
+        inventory.OpenInventoryWindow();
+        TestWindowPlaces.LeaveAt(inventory.PlayerInventoryWindow!, new Vector2(33, 44), inventory.PlayerInventoryWindow!.CurrentSize);
+        var placement = inventory.PlayerInventoryWindow!.CapturePlacement();
+
+        harness.Coordinator.ItemComparison.Arm(PlayerEntityId, anchorStackId);
+        Assert.AreNotEqual(placement, inventory.PlayerInventoryWindow!.CapturePlacement(), "Precondition: the comparison moves the window.");
+        inventory.PlayerInventoryWindow!.Close();
+        inventory.OpenInventoryWindow();
+        Assert.AreEqual(placement, inventory.PlayerInventoryWindow!.CapturePlacement());
+
+        harness.Coordinator.OpenShop(ShopEntityId);
+        Assert.AreNotEqual(placement, inventory.PlayerInventoryWindow!.CapturePlacement(), "Precondition: the trade moves the window.");
+        inventory.PlayerInventoryWindow!.Close();
+        inventory.OpenInventoryWindow();
+        Assert.AreEqual(placement, inventory.PlayerInventoryWindow!.CapturePlacement());
+    }
+
+    [TestMethod]
+    public void EveryLootWindow_OpensWhereTheLastOneWasLeft()
+    {
+        var harness = Build();
+        var (lootWindow, _) = OpenCorpseLoot(harness);
+        TestWindowPlaces.LeaveAt(lootWindow, new Vector2(31, 47), lootWindow.CurrentSize);
+
+        harness.Coordinator.OpenLoot(OtherContainerEntityId);
+
+        Assert.AreEqual(OtherContainerEntityId, OpenSecondaryTarget(harness));
+        Assert.AreEqual(new Vector2(31, 47), harness.Layers[UiLayer.DynamicHud].OfType<SecondaryInventoryWindow>().Single().RelativePosition);
+    }
+
+    [TestMethod]
+    public void TheInventory_HasAPlaceOfItsOwnInATrade()
+    {
+        var harness = Build();
+        var inventory = harness.Coordinator.Inventory;
+        inventory.OpenInventoryWindow();
+        TestWindowPlaces.LeaveAt(inventory.PlayerInventoryWindow!, new Vector2(33, 44), inventory.PlayerInventoryWindow!.CurrentSize);
+
+        harness.Coordinator.OpenShop(ShopEntityId);
+        TestWindowPlaces.LeaveAt(inventory.PlayerInventoryWindow!, new Vector2(55, 66), inventory.PlayerInventoryWindow!.CurrentSize);
+        inventory.CloseIfOpen();
+
+        inventory.OpenInventoryWindow();
+        Assert.AreEqual(new Vector2(33, 44), inventory.PlayerInventoryWindow!.RelativePosition);
+        TestWindowPlaces.LeaveAt(inventory.PlayerInventoryWindow!, new Vector2(77, 88), inventory.PlayerInventoryWindow!.CurrentSize);
+        inventory.CloseIfOpen();
+
+        harness.Coordinator.OpenShop(ShopEntityId);
+        Assert.AreEqual(new Vector2(55, 66), inventory.PlayerInventoryWindow!.RelativePosition);
+    }
+
+    [TestMethod]
+    public void ATradesWindows_OpenWhereTheyWereLeft_AndTheOthersKeepTheirPlaceInTheRow()
+    {
+        var harness = Build();
+        var (shopWindow, _) = OpenShop(harness);
+        var inventoryInRow = harness.Coordinator.Inventory.PlayerInventoryWindow!.CapturePlacement();
+        var tradeInRow = OpenTradeWindow(harness).RelativePosition;
+        TestWindowPlaces.LeaveAt(shopWindow, new Vector2(21, 23), shopWindow.CurrentSize);
+        shopWindow.Close();
+
+        (shopWindow, _) = OpenShop(harness);
+        Assert.AreEqual(new Vector2(21, 23), shopWindow.RelativePosition);
+        Assert.AreEqual(tradeInRow, OpenTradeWindow(harness).RelativePosition);
+        Assert.AreEqual(inventoryInRow, harness.Coordinator.Inventory.PlayerInventoryWindow!.CapturePlacement());
+
+        TestWindowPlaces.LeaveAt(OpenTradeWindow(harness), new Vector2(25, 27), OpenTradeWindow(harness).CurrentSize);
+        shopWindow.Close();
+
+        (shopWindow, _) = OpenShop(harness);
+        Assert.AreEqual(new Vector2(21, 23), shopWindow.RelativePosition);
+        Assert.AreEqual(new Vector2(25, 27), OpenTradeWindow(harness).RelativePosition);
+    }
+
+    [TestMethod]
+    public void ResettingATradesWindows_PutsThemBackInTheRow_AndKeepsTheInventorysUsualPlace()
+    {
+        var harness = Build();
+        var inventory = harness.Coordinator.Inventory;
+        inventory.OpenInventoryWindow();
+        TestWindowPlaces.LeaveAt(inventory.PlayerInventoryWindow!, new Vector2(33, 44), inventory.PlayerInventoryWindow!.CurrentSize);
+        inventory.CloseIfOpen();
+        var (shopWindow, _) = OpenShop(harness);
+
+        foreach (var window in new Window[] { shopWindow, OpenTradeWindow(harness), inventory.PlayerInventoryWindow! })
+        {
+            var positionInRow = window.RelativePosition;
+            var size = window.CurrentSize;
+            TestWindowPlaces.LeaveAt(window, new Vector2(21, 23), size);
+
+            TestWindowPlaces.ResetPlacement(window, harness.ContextMenuController);
+
+            Assert.AreEqual(positionInRow, window.RelativePosition);
+            Assert.AreEqual(size, window.CurrentSize);
+        }
+
+        inventory.CloseIfOpen();
+        inventory.OpenInventoryWindow();
+        Assert.AreEqual(new Vector2(33, 44), inventory.PlayerInventoryWindow!.RelativePosition);
+    }
+
+    [TestMethod]
+    public void ResettingALootWindow_PutsItBesideTheInventoryWhereThatIsNow()
+    {
+        var harness = Build();
+        harness.MapWindow.SetSize(new Vector2(2000, 2000));
+        var (lootWindow, _) = OpenCorpseLoot(harness);
+        var inventoryWindow = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var gap = lootWindow.RelativePosition - inventoryWindow.RelativePosition;
+        Assert.IsLessThan(2000, lootWindow.Rectangle.Right + 10, "Precondition: there is room to move right without meeting the screen edge.");
+        TestWindowPlaces.LeaveAt(lootWindow, new Vector2(31, 47), lootWindow.CurrentSize);
+        inventoryWindow.SetRelativePosition(inventoryWindow.RelativePosition + new Vector2(10, 20));
+
+        TestWindowPlaces.ResetPlacement(lootWindow, harness.ContextMenuController);
+
+        Assert.AreEqual(gap, lootWindow.RelativePosition - inventoryWindow.RelativePosition);
+    }
+
+    [TestMethod]
+    public void AnInventoryNarrowerThanUsual_SavedInATrade_IsAsNarrowInTheNext()
+    {
+        var harness = Build();
+        harness.MapWindow.SetSize(new Vector2(4000, 2000));
+        var (shopWindow, _) = OpenShop(harness);
+        var tradeAndShopWidth = shopWindow.CurrentSize.X + OpenTradeWindow(harness).CurrentSize.X;
+        shopWindow.Close();
+        harness.MapWindow.SetSize(new Vector2(InventoryChrome.WindowWidth + tradeAndShopWidth, 2000));
+        (shopWindow, _) = OpenShop(harness);
+        var inventoryWindow = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var narrowedSize = inventoryWindow.CurrentSize;
+        Assert.IsLessThan(InventoryChrome.WindowWidth, narrowedSize.X, "Precondition: the trade narrows the window.");
+        TestWindowPlaces.LeaveAt(inventoryWindow, new Vector2(10, 20), narrowedSize + new Vector2(0, 50));
+        shopWindow.Close();
+
+        OpenShop(harness);
+
+        var reopenedSize = harness.Coordinator.Inventory.PlayerInventoryWindow!.CurrentSize;
+        Assert.AreEqual(narrowedSize.X, reopenedSize.X, 1f);
+        Assert.AreEqual(narrowedSize.Y + 50, reopenedSize.Y, 1f);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void AnInventoryWidenedButNotMovedInATrade_DoesNotCoverTheTradeWindowInTheNext(bool hasRoomForItsWidth)
+    {
+        var harness = Build();
+        harness.MapWindow.SetSize(new Vector2(4000, 2000));
+        var (shopWindow, _) = OpenShop(harness);
+        var tradeAndShopWidth = shopWindow.CurrentSize.X + OpenTradeWindow(harness).CurrentSize.X + 2 * WindowCascadePlacement.Gap;
+        var inventoryWindow = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var widenedSize = inventoryWindow.CurrentSize + new Vector2(200, 50);
+        inventoryWindow.SetSize(widenedSize);
+        inventoryWindow.NotifyPlacedByUser(PlacementChange.Size);
+        shopWindow.Close();
+        harness.MapWindow.SetSize(new Vector2(widenedSize.X + tradeAndShopWidth - (hasRoomForItsWidth ? 0 : 150), 2000));
+
+        (shopWindow, _) = OpenShop(harness);
+
+        var inventory = harness.Coordinator.Inventory.PlayerInventoryWindow!;
+        var tradeWindow = OpenTradeWindow(harness);
+        Assert.AreEqual(widenedSize.X - (hasRoomForItsWidth ? 0 : 150), inventory.CurrentSize.X, 1f);
+        Assert.AreEqual(widenedSize.Y, inventory.CurrentSize.Y, 1f);
+        Assert.IsLessThanOrEqualTo(tradeWindow.Rectangle.Left, inventory.Rectangle.Right);
+        Assert.IsLessThanOrEqualTo(shopWindow.Rectangle.Left, tradeWindow.Rectangle.Right);
+
+        TestWindowPlaces.ResetPlacement(inventory, harness.ContextMenuController);
+        Assert.IsLessThanOrEqualTo(tradeWindow.Rectangle.Left, inventory.Rectangle.Right);
+    }
+
+    private static global::Presentation.UI.Trade.TradeWindow OpenTradeWindow(Harness harness) =>
+        harness.Layers[UiLayer.DynamicHud].OfType<global::Presentation.UI.Trade.TradeWindow>().Single();
 
     [TestMethod]
     public void ClosingTheLootWindow_ClosesTheInventoryWithIt()

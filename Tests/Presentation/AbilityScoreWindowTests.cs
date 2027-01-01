@@ -1,10 +1,13 @@
 using Engine.ECS.Components;
 using Engine.ECS.Systems;
+using Engine.Math;
 using Game.Modules.AbilityScores;
+using Game.Modules.Inventory;
 using Game.Views;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Presentation.UI.AbilityScores;
+using Presentation.UI.Inventory;
 using UIEngine.Input;
 using UIEngine.UI;
 using UIEngine.UI.Chrome;
@@ -45,6 +48,21 @@ public sealed class AbilityScoreWindowTests
         _input = new UiInputController(_layers, ControlTestHarness.ScreenSize, new PointerState(), [], []) { StartTextInput = static () => { }, StopTextInput = static () => { } };
     }
 
+    [TestMethod]
+    public void TheWindow_OpensWhereItWasLeft()
+    {
+        var map = TestMapWindows.Create(20, 20, 1, new Vector3Int(5, 5, 0));
+        var placedWindows = TestPlayerSettings.NewPlacedWindows();
+        var inventoryView = new InventoryView(map.ComponentManager, new ItemCatalog(), map.World);
+        var contextMenus = TestElementPoolServiceFactory.CreateContextMenuController(_pool, _layers);
+        var inventory = new InventoryWindowController(_pool, map.World, inventoryView, map.MapWindow, contextMenus, new ElementGroup(), placedWindows);
+        inventory.Initialize(_layers);
+        var abilityScores = new AbilityScoreWindowController(_pool, map.World, inventoryView, inventory, map.MapWindow, contextMenus, _tooltipController, placedWindows);
+        abilityScores.Initialize(_layers);
+
+        TestWindowPlaces.AssertOpensWhereItWasLeft(abilityScores.ToggleAbilityScoreWindow, () => abilityScores.Window);
+    }
+
     private AbilityScoreWindow OpenWindow()
     {
         var window = _pool.CreateElement<AbilityScoreWindow>(null, new ElementOptions
@@ -63,6 +81,29 @@ public sealed class AbilityScoreWindowTests
         _layers.Add(UiLayer.DynamicHud, window);
         return window;
     }
+
+    [TestMethod]
+    public void TheColumnsAndTheirRows_FillTheWindow_WhateverSizeItIsGiven()
+    {
+        var window = OpenWindow();
+        var size = window.CurrentSize;
+        var bounds = BoundsOfColumns(window);
+
+        window.SetBounds(window.RelativePosition, size + new Vector2(400, 150));
+        var largerBounds = BoundsOfColumns(window);
+        Assert.AreEqual(window.ContentSize.X, largerBounds.Max(static column => column.Position.X + column.Size.X), 1f);
+        Assert.AreEqual(window.ContentSize.Y, largerBounds.Max(static column => column.Position.Y + column.Size.Y), 1f);
+        foreach (var list in window.ChildElements.Where(static child => child.ChildElements.Count > 0))
+        {
+            Assert.IsTrue(list.ChildElements.All(row => row.CurrentSize.X == list.ContentSize.X));
+        }
+
+        window.SetBounds(window.RelativePosition, size);
+        CollectionAssert.AreEqual(bounds, BoundsOfColumns(window));
+    }
+
+    private static (Vector2 Position, Vector2 Size)[] BoundsOfColumns(AbilityScoreWindow window) =>
+        [.. window.ChildElements.Select(static child => (child.RelativePosition, child.CurrentSize))];
 
     private void HoverFor(AbilityScoreWindow window, Point position, int frameCount)
     {

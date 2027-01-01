@@ -336,8 +336,8 @@ public sealed class TradeWindow(
             // No CanUserScrollVertical -- the 20-stack cap (InventoryCapacity.MaxNonPlayerStackCount)
             // and this grid's own 2x10 size are chosen to match exactly, so scrolling never applies.
             Chrome = new ElementChromeOptions { ShowBorder = false, ShowTitle = false, CanUserFocus = false },
-            // Transparent, not the usual PanelContentColor -- confirmed live look for the trade
-            // grid specifically (CurrencyRowContent's own footer just below keeps PanelContentColor).
+            // Transparent -- confirmed live look for the trade grid specifically
+            // (CurrencyRowContent's own footer just below keeps PanelContentColor).
             Content = new ElementContentOptions { ContentColor = Color.Transparent },
         });
 

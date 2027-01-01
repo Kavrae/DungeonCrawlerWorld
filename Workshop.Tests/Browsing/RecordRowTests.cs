@@ -19,6 +19,8 @@ public sealed class RecordRowTests
 {
     private const float RowWidth = 330f;
 
+    private static readonly string LongName = string.Join(" ", Enumerable.Repeat("A Remarkably Long Name That Will Never Fit Beside Its Markers", 4));
+
     private static readonly Vector2 ScreenSize = new(1600, 900);
     private static readonly FontService SharedFonts = TestFonts.Shared;
 
@@ -92,7 +94,7 @@ public sealed class RecordRowTests
     [TestMethod]
     public void ALongName_IsCutToWhatTheSymbolsLeave_AndEverySymbolIsInsideTheRow()
     {
-        var row = AddRow("A Remarkably Long Item Name That Will Never Fit Beside Its Markers", ContentRecordState.Unsaved | ContentRecordState.Deleted | ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.HasErrors, "Scroll of Healing");
+        var row = AddRow(LongName, ContentRecordState.Unsaved | ContentRecordState.Deleted | ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.HasErrors, "Scroll of Healing");
         var name = NameOf(row);
         var symbols = SymbolsOf(row);
 
@@ -113,7 +115,7 @@ public sealed class RecordRowTests
     [TestMethod]
     public void ADetail_IsWholeBetweenTheNameAndTheSymbols_AndTheNameIsCutForIt()
     {
-        var appearance = new RecordRowAppearance("A Remarkably Long Sprite Name That Will Never Fit Beside It", null, "!", Color.White)
+        var appearance = new RecordRowAppearance(LongName, null, "!", Color.White)
         {
             Detail = "5 sizes",
             Markers = ContentRecordMarkers.Of(ContentRecordState.Draft, null),
@@ -141,8 +143,7 @@ public sealed class RecordRowTests
     [TestMethod]
     public void HoveringEachSymbol_ShowsItsOwnTooltip_AndHoveringACutName_ShowsTheFullName()
     {
-        const string longName = "A Remarkably Long Item Name That Will Never Fit Beside Its Markers";
-        var row = AddRow(longName, ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.HasErrors, "Scroll of Healing");
+        var row = AddRow(LongName, ContentRecordState.Disabled | ContentRecordState.Replaced | ContentRecordState.HasErrors, "Scroll of Healing");
 
         var shown = new List<string>();
         foreach (var symbol in SymbolsOf(row))
@@ -155,7 +156,7 @@ public sealed class RecordRowTests
         CollectionAssert.AreEqual(new[] { "Replaced by Scroll of Healing", "Has errors" }, shown);
 
         Hover(NameOf(row).Rectangle.Center, HoverDelays.FramesFor(HoverActionDelay.Immediate));
-        Assert.AreEqual(longName, _tooltip.OriginalText);
+        Assert.AreEqual(LongName, _tooltip.OriginalText);
     }
 
     [TestMethod]

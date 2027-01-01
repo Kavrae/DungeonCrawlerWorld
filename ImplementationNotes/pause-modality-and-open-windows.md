@@ -50,7 +50,7 @@ most worth seeing at exactly that moment, so it opts out.
 - Each sweep states why it runs: `UiLayerStack.CloseAllClosableWindows(ClosableWindowSweep)`.
   `ForInput` (every `ActionTargetingController` sweep) leaves exempt windows open; `Everything`
   (Escape held, `UiInputController`) closes them -- the player asked for everything closed.
-- The HUD context menu's "Close All" (`DynamicHudContextMenus`) is its own DynamicHud-only loop and
+- A window's right-click "Close All" (`DynamicHudContextMenus`) is its own DynamicHud-only loop and
   closes exempt windows too, for the same reason.
 - An exempt window still closes from its close button, its hotkey and a single Escape
   (`CloseTopmostClosableWindow` ignores the flag).

@@ -177,6 +177,7 @@ file per rule or feature. Open work is in `TODO.md`, pre-execution design in a `
 - [Save location and moving files (2026-12-28)](ImplementationNotes/save-location.md) -- where characters, mods and logs are, the folder test, how a move survives being stopped
 - [The map's mouse buttons (2026-12-28)](ImplementationNotes/map-mouse-buttons.md) -- Move With and Confirm With, and what a button changed while it is held does
 - [User settings (2026-12-28)](ImplementationNotes/user-settings.md) -- which file a setting is in, what a change does, the hover delays
+- [Window placement (2027-01-01)](ImplementationNotes/window-placement.md) -- what a drag saves, a trade's own places, what is never saved, Reset Placement
 - [Tooltips are only to be read (2026-12-01)](ImplementationNotes/tooltips-only-read.md)
 - [Tooltip indicators (2026-11-24)](ImplementationNotes/tooltip-indicators.md)
 - [Checking several choices of an open list (2026-12-26)](ImplementationNotes/checking-several-choices.md)

@@ -13,7 +13,7 @@ public static class ItemIconRenderer
 {
     private static readonly Color QuantityShadowColor = Color.Black;
     private static readonly Color QuantityTextColor = Color.White;
-    private static readonly Vector2 QuantityShadowOffset = new(-1, -1);
+    internal static readonly Vector2 QuantityShadowOffset = new(-1, -1);
 
     /// <summary>How far in from the bottom corners a quantity's shadow sits: its digits, drawn at QuantityShadowOffset, line up at the side with the key label above them and clear a glow fading inward from the bottom edge.</summary>
     private static readonly Vector2 QuantityTextPadding = new(HotkeyKeyLabel.Padding.X - QuantityShadowOffset.X, GlowRenderer.FadeRingCount + QuantityShadowOffset.Y);

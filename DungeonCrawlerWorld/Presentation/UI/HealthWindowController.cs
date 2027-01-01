@@ -1,4 +1,6 @@
 using Game.World;
+using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using UIEngine.UI;
 using UIEngine.UI.ColorPalettes;
@@ -9,7 +11,8 @@ namespace Presentation.UI;
 public sealed class HealthWindowController(
     ElementPoolService elementPoolService,
     World world,
-    ContextMenuController contextMenuController)
+    ContextMenuController contextMenuController,
+    PlacedWindows placedWindows)
 {
     private WindowLifecycle<HealthWindow> _slot = null!;
     private UiLayerStack _layers = null!;
@@ -26,15 +29,18 @@ public sealed class HealthWindowController(
         _slot = new WindowLifecycle<HealthWindow>(CreateHealthWindow, () => false, layers, () => { });
     }
 
+    private static Vector2 DefaultPositionOf(Vector2 size) => HealthWindowChrome.WindowPosition;
+
     private HealthWindow CreateHealthWindow()
     {
+        var (position, size) = placedWindows.BoundsFor(UiLayoutSettings.HealthPlacement, HealthWindowChrome.WindowSize, DefaultPositionOf);
         var window = elementPoolService.CreateElement<HealthWindow>(null, new ElementOptions
         {
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = HealthWindowChrome.WindowPosition,
-                Size = HealthWindowChrome.WindowSize,
+                RelativePosition = position,
+                Size = size,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
             Chrome = new ElementChromeOptions
@@ -51,7 +57,8 @@ public sealed class HealthWindowController(
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
         window.Configure(world.PlayerEntityId);
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
+        placedWindows.Follow(window, UiLayoutSettings.HealthPlacement, HealthWindowChrome.WindowSize, DefaultPositionOf);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _layers, placedWindows);
         return window;
     }
 }

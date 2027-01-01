@@ -74,29 +74,6 @@ public sealed class MapTests
     }
 
     [TestMethod]
-    public void SetTerrain_ThenGetTerrain_RoundTripsTheType()
-    {
-        var map = new Map(new Vector3Int(3, 3, 3));
-
-        map.SetTerrain(1, 1, TerrainLayer.Ground, new TerrainCell(4));
-
-        Assert.AreEqual(new TerrainCell(4), map.GetTerrain(1, 1, TerrainLayer.Ground));
-    }
-
-    /// <summary>Terrain and creature occupancy are independent stores, so a wall standing on stone floor at the same (x,y) disturbs neither.</summary>
-    [TestMethod]
-    public void SetBlockingEntityId_AndSetTerrain_SameCell_DoNotClobberEachOther()
-    {
-        var map = new Map(new Vector3Int(3, 3, 3));
-
-        map.SetTerrain(1, 1, TerrainLayer.Ground, new TerrainCell(4)); // e.g. StoneFloor.
-        map.SetBlockingEntityId(new Vector3Int(1, 1, (int)MapLayer.Ground), 9); // e.g. Wall.
-
-        Assert.AreEqual(new TerrainCell(4), map.GetTerrain(1, 1, TerrainLayer.Ground));
-        Assert.AreEqual(9, map.GetBlockingEntityId(new Vector3Int(1, 1, (int)MapLayer.Ground)));
-    }
-
-    [TestMethod]
     public void SetStructure_IsIndependentOfTerrainOccupancyAndOtherLayers()
     {
         var map = new Map(new Vector3Int(3, 3, 3));

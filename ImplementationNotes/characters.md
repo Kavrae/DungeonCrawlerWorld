@@ -8,7 +8,7 @@ everything of theirs and nothing of anyone else's, so it can be copied, moved or
 | `character.json` | ID, name, created, last played (`CharacterIdentity`) |
 | `in-use.lock` | Held while a game plays them |
 | `settings.json` | Their settings, and the keybinds they override ("User settings") |
-| `ui.json` | How they left the windows |
+| `ui.json` | How they left the windows ("Window placement") |
 | `mods.json` | Which mods are on ("Mods per character") |
 | `Current`, `Saves`, `Damaged` | The game being played, the finished saves, and those found damaged ("Saves are finished copies") |
 

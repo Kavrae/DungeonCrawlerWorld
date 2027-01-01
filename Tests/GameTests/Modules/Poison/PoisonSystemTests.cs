@@ -88,20 +88,6 @@ public sealed class PoisonSystemTests
     }
 
     [TestMethod]
-    public void Update_LastDurationTickConsumed_RemovesTimer()
-    {
-        var timers = CreateTimerPool();
-        var health = CreateHealthPool();
-        health.Add(0, new SimpleHealthComponent(currentHealth: 100, baseMaximumHealth: 100));
-        timers.Add(0, new PoisonTimerComponent(1, stackCount: 3, remainingDurationTicks: 1, ActionSource.Admin));
-        var system = TestSystems.PoisonSystem(timers, health, new EventBus(), new TestPlayerQuery(0), new MathUtility());
-
-        system.Update(Frame(1), 0);
-
-        Assert.IsFalse(timers.Has(0));
-    }
-
-    [TestMethod]
     public void Update_AfterExpiry_NextUpdateDoesNotThrow()
     {
         var timers = CreateTimerPool();

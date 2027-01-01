@@ -7,12 +7,11 @@ using UIEngine.UI;
 
 namespace Tests.Presentation;
 
-/// <summary>Where the item windows open beside each other on a 1600x900 screen, from their sizes alone.</summary>
+/// <summary>Where the item windows open beside each other, from their sizes alone.</summary>
 [TestClass]
 public sealed class ItemWindowPlacementTests
 {
-    private static readonly Vector2 Screen = new(1600, 900);
-    private static readonly Vector2 Inventory = new(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
+    private static readonly Vector2 Inventory = new(968, 455);
     private static readonly Vector2 Trade = new(180, 500);
     private static readonly Vector2 Shop = new(467, 500);
 
@@ -52,19 +51,22 @@ public sealed class ItemWindowPlacementTests
     }
 
     [TestMethod]
-    public void AShopFitsBesideTheInventory_WhereItOpens_AndTheInventoryClearsTheSidebar()
+    public void TheInventory_OpensClearOfTheSidebar()
     {
-        Assert.IsLessThanOrEqualTo(Screen.X, InventoryChrome.WindowPosition.X + Inventory.X + WindowCascadePlacement.Gap + Shop.X);
         Assert.IsGreaterThanOrEqualTo(MenuSidebarChrome.Position.X + HotbarContent.MenuSidebarSize.X, InventoryChrome.WindowPosition.X);
     }
 
     [TestMethod]
-    [DataRow(1000, 68)]
-    [DataRow(0, 932)]
-    public void TheActionsWindow_OpensOnTheSideOfTheInventoryWithRoom(int inventoryLeft, int expectedLeft)
+    [DataRow(1000, true)]
+    [DataRow(0, false)]
+    public void TheActionsWindow_OpensOnTheSideOfTheInventoryWithRoom(int inventoryLeft, bool opensOnTheLeft)
     {
-        var position = ActionsWindowController.PositionBeside(new Rectangle(inventoryLeft, 150, 920, 455), new Vector2(920, 455), new Vector2(1920, 1080));
+        var inventory = new Rectangle(inventoryLeft, 150, 920, 455);
+        var size = new Vector2(920, 455);
 
-        Assert.AreEqual(new Vector2(expectedLeft, 150), position);
+        var position = ActionsWindowController.PositionBeside(inventory, size, new Vector2(1920, 1080));
+
+        var expectedLeft = opensOnTheLeft ? inventory.Left - WindowCascadePlacement.Gap - size.X : inventory.Right + WindowCascadePlacement.Gap;
+        Assert.AreEqual(new Vector2(expectedLeft, inventory.Top), position);
     }
 }

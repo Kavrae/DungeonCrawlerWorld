@@ -30,12 +30,17 @@ public sealed class OptionsMenuControllerTests
     private static readonly Guid NarrowCommandId = new("aaaaaaaa-0000-0000-0000-000000000002");
     private static readonly Guid SwitchCommandId = new("aaaaaaaa-0000-0000-0000-000000000003");
     private static readonly Guid DisabledCommandId = new("aaaaaaaa-0000-0000-0000-000000000004");
+    private static readonly Guid PlacedCommandId = new("aaaaaaaa-0000-0000-0000-000000000005");
+    private static readonly Vector2 PlacedDefaultSize = new(600, 300);
 
     private readonly ControlTestHarness _ui = new();
     private readonly MenuCommandCatalog _commands = new();
     private readonly ComponentManager _components = BuiltInTestComponents.RegisterAll(new ComponentManager(initialEntityCapacity: 20, initialComponentCapacity: 10));
     private readonly WindowLifecycle<Window> _wide;
     private readonly WindowLifecycle<Window> _narrow;
+    private readonly WindowLifecycle<Window> _placed;
+    private readonly PlacedWindows _placedWindows = new(TestPlayerSettings.NewUiLayout(), ScreenSize);
+    private readonly ContextMenuController _contextMenus;
     private readonly OptionsMenuController _options;
     private readonly UiInputController _input;
     private int _exits;
@@ -46,6 +51,8 @@ public sealed class OptionsMenuControllerTests
     {
         _wide = LifecycleOf(new Vector2(1200, 455));
         _narrow = LifecycleOf(new Vector2(300, 200));
+        _contextMenus = new ContextMenuController(_ui.Dropdowns);
+        _placed = new WindowLifecycle<Window>(CreatePlacedWindow, static () => false, _ui.Layers, static () => { });
         Register(WideCommandId, "Wide", _wide.Toggle, static () => true, () => _wide.Window);
         Register(NarrowCommandId, "Narrow", _narrow.Toggle, static () => true, () => _narrow.Window);
         Register(SwitchCommandId, "Switch targeting mode", () => _switches++, static () => true, openWindow: null);
@@ -58,12 +65,13 @@ public sealed class OptionsMenuControllerTests
         SettingsWindowTests.RegisterControls(_ui.Pool, settings, new PlayerSaveLocation(settings, folders, folders), _ui.Pointer);
         _ui.Pool.RegisterFactory(() => new OptionsMenuWindow(services, _commands, new HotkeyBindingView(_components), TestFrameKeys.DefaultGameActions, world));
 
-        _options = new OptionsMenuController(_ui.Pool, _ui.Layers, ScreenSize, _commands, () => _exits++);
+        _options = new OptionsMenuController(_ui.Pool, _ui.Layers, ScreenSize, _commands, _placedWindows, () => _exits++);
         IUiInputHandler[] handlers =
         [
             new OptionsMenuInputHandler(_options),
             new KeyPressInputHandler(Keys.I, () => _commands.TryRun(WideCommandId)),
             new KeyPressInputHandler(Keys.U, () => _commands.TryRun(NarrowCommandId)),
+            new KeyPressInputHandler(Keys.P, () => _commands.TryRun(PlacedCommandId)),
         ];
         _input = new UiInputController(_ui.Layers, ScreenSize, _ui.Pointer, handlers, [], _ui.Dropdowns) { StartTextInput = static () => { }, StopTextInput = static () => { } };
         _options.FocusElement = _input.FocusElement;
@@ -76,6 +84,22 @@ public sealed class OptionsMenuControllerTests
             Chrome = new ElementChromeOptions { ShowTitle = true, ShowBorder = true, CanUserClose = true },
         }),
         static () => false, _ui.Layers, static () => { });
+
+    private void RegisterPlacedWindow() => Register(PlacedCommandId, "Placed", _placed.Toggle, static () => true, () => _placed.Window);
+
+    private Window CreatePlacedWindow()
+    {
+        var setting = UiLayoutSettings.HealthPlacement;
+        var (position, size) = _placedWindows.BoundsFor(setting, PlacedDefaultSize, static _ => new Vector2(100, 150));
+        var window = _ui.Pool.CreateElement<Window>(null, new ElementOptions
+        {
+            Layout = new ElementLayoutOptions { RelativePosition = position, Size = size, DisplayMode = ElementDisplayMode.Fixed },
+            Chrome = new ElementChromeOptions { ShowTitle = true, ShowBorder = true, CanUserClose = true, CanUserMove = true, CanUserResize = true },
+        });
+        _placedWindows.Follow(window, setting, PlacedDefaultSize, static _ => new Vector2(100, 150));
+        DynamicHudContextMenus.WireWindowMenu(window, _contextMenus, _ui.Layers, _placedWindows);
+        return window;
+    }
 
     private void Register(Guid id, string name, Action run, Func<bool> canRun, Func<Window?>? openWindow) =>
         _commands.Register(new MenuCommand(id, name, name, SpriteId: null, "?", Color.Black, "Open", run, canRun) { OpenWindow = openWindow });
@@ -218,6 +242,40 @@ public sealed class OptionsMenuControllerTests
         AssertBesideMenu(_narrow.Window);
         Assert.AreEqual(moved, menu.RelativePosition);
         Assert.AreSame(menu.EntryOf(NarrowCommandId), menu.OpenEntry);
+    }
+
+    [TestMethod]
+    public void AWindowLeftTooWideToFit_IsNarrowedBesideTheMenu_AndOpensAsWideAsItWasLeftOtherwise()
+    {
+        RegisterPlacedWindow();
+        Press(Keys.P);
+        TestWindowPlaces.LeaveAt(_placed.Window!, Vector2.Zero, ScreenSize);
+        Press(Keys.P);
+
+        OpenMenu();
+        Press(Keys.P);
+        AssertBesideMenu(_placed.Window);
+        _options.Menu!.Close();
+
+        Press(Keys.P);
+        Assert.AreEqual(ScreenSize, _placed.Window!.CurrentSize);
+    }
+
+    [TestMethod]
+    public void ResettingTheWindowBesideTheMenu_KeepsItThere_AtItsDefaultSize()
+    {
+        RegisterPlacedWindow();
+        Press(Keys.P);
+        TestWindowPlaces.LeaveAt(_placed.Window!, new Vector2(40, 50), new Vector2(200, 200));
+        Press(Keys.P);
+        OpenMenu();
+        Press(Keys.P);
+
+        TestWindowPlaces.ResetPlacement(_placed.Window!, _contextMenus);
+
+        AssertBesideMenu(_placed.Window);
+        Assert.AreEqual(PlacedDefaultSize, _placed.Window!.CurrentSize);
+        Assert.IsFalse(_placedWindows.CanReset(_placed.Window));
     }
 
     [TestMethod]

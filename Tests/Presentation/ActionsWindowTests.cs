@@ -157,6 +157,21 @@ public sealed class ActionsWindowTests
         (ActionsTabContent)SelfAndDescendants(window).OfType<Window>().Select(child => child.Content).OfType<ActionsTabContent>().Single();
 
     [TestMethod]
+    public void TheWindow_OpensWhereItWasLeft()
+    {
+        var harness = Build();
+        harness.Window.Close();
+        var map = TestMapWindows.Create(20, 20, 1, PlayerPosition);
+        var placedWindows = TestPlayerSettings.NewPlacedWindows();
+        var inventory = new InventoryWindowController(harness.Ui.Pool, map.World, new InventoryView(harness.ComponentManager, new ItemCatalog(), map.World), map.MapWindow, harness.ContextMenus, new ElementGroup(), placedWindows);
+        inventory.Initialize(harness.Ui.Layers);
+        var actions = new ActionsWindowController(harness.Ui.Pool, map.World, map.MapWindow, inventory, harness.ContextMenus, new ElementGroup(), harness.MapViewState, placedWindows);
+        actions.Initialize(harness.Ui.Layers);
+
+        TestWindowPlaces.AssertOpensWhereItWasLeft(actions.ToggleActionsWindow, () => actions.Window);
+    }
+
+    [TestMethod]
     public void TheTabs_AreMenuCoreAllThenTheCategories_AndTheWindowOpensOnAll()
     {
         var harness = Build(BuiltInActionIds.Heal, BuiltInActionIds.Fireball, BuiltInActionIds.MagicMissile, BuiltInActionIds.Lantern);

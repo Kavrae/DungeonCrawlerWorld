@@ -1234,6 +1234,8 @@ public sealed class UiInputController
             ActiveInteraction.Element?.EndPointerDrag();
         }
 
+        AnnouncePlacementByUser();
+
         var wasReleasedOffPressable = ActiveInteraction.Pressable is { } pressable && !pressable.Rectangle.Contains(releasePosition);
         if (wasReleasedOffPressable)
         {
@@ -1272,6 +1274,26 @@ public sealed class UiInputController
         ActiveInteraction = ElementInteraction.NotHit;
         DragDelta = Vector2.Zero;
         _textSelectionDragBox = default;
+    }
+
+    /// <summary>Tells an element whose move or resize drag just ended what the drag changed; a click, or a drag back to where it began, changed nothing.</summary>
+    private void AnnouncePlacementByUser()
+    {
+        if (ActiveInteraction is not { Kind: ElementDragInteractionKind.Move or ElementDragInteractionKind.Resize, Element: { } placedElement })
+        {
+            return;
+        }
+
+        var change = placedElement.RelativePosition == _dragStartRelativePosition ? PlacementChange.None : PlacementChange.Position;
+        if (ActiveInteraction.Kind == ElementDragInteractionKind.Resize && placedElement.CurrentSize != _dragStartSize)
+        {
+            change |= PlacementChange.Size;
+        }
+
+        if (change != PlacementChange.None)
+        {
+            placedElement.NotifyPlacedByUser(change);
+        }
     }
 
     /// <summary>Offers a press to the pressed element, then each ancestor, until one takes it (Element.HandlePress) -- only a plain press on content: no window move or resize, no scrollbar, no content drag source.</summary>

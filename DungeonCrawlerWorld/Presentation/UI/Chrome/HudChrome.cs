@@ -36,9 +36,7 @@ public static class HudChrome
     /// <summary>Resolves every startup HUD window's position/size from the runtime screen size --
     /// called once, as the first line of ShellBootstrapper.Build, before any of those windows are
     /// actually created. A method rather than static field initializers because screenSize isn't
-    /// known until Build runs; the fields it writes are plain static state afterward, the same
-    /// shape a future save-file loader would need to overwrite specific fields with restored
-    /// values after calling this for defaults.</summary>
+    /// known until Build runs.</summary>
     public static void ResolveLayout(Vector2 screenSize)
     {
         MapWindowPosition = Vector2.Zero;

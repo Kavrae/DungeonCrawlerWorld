@@ -2,6 +2,7 @@ using Game.Modules.Inventory;
 using Game.Modules.Lootboxes;
 using Game.World;
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using Presentation.UI.Content;
 using Presentation.UI.Inventory;
@@ -13,8 +14,8 @@ namespace Presentation.UI.Lootboxes;
 /// <summary>Owns the one loot box results window: what the player's last opening granted.</summary>
 /// <remarks>
 /// Opening boxes again while it's open replaces what it shows rather than stacking a second window.
-/// It opens beside the player's Inventory window when that's open (where Activate came from), sized
-/// to its sections up to a share of the map's height, and is a menu window like the Inventory
+/// It opens where the player left it, otherwise beside the player's Inventory window when that's open (where Activate came from), sized
+/// to its sections up to a share of the map's height whatever size the player gave it before, and is a menu window like the Inventory
 /// window itself: it holds the game paused while open and closes with Escape.
 /// </remarks>
 /// <cleanupVersion>1</cleanupVersion>
@@ -27,7 +28,8 @@ public sealed class LootboxResultsWindowController(
     InventoryWindowController inventoryWindowController,
     MapWindow mapWindow,
     IPlayerQuery playerQuery,
-    ElementGroup itemWindows)
+    ElementGroup itemWindows,
+    PlacedWindows placedWindows)
 {
     private UiLayerStack _layers = null!;
 
@@ -52,6 +54,7 @@ public sealed class LootboxResultsWindowController(
 
         var previousPosition = Window?.RelativePosition;
         Window?.Close();
+        var size = ComputeSize(openedGroups);
 
         var content = new LootboxResultsContent(openedGroups, playerQuery.PlayerEntityId, lootboxCatalog, itemCatalog, tooltipController, reward => OnRewardClicked?.Invoke(reward));
         var window = elementPoolService.CreateElement<Window>(null, new ElementOptions
@@ -59,8 +62,8 @@ public sealed class LootboxResultsWindowController(
             Hierarchy = new ElementHierarchyOptions { CanContainChildren = true },
             Layout = new ElementLayoutOptions
             {
-                RelativePosition = previousPosition ?? ComputePosition(),
-                Size = ComputeSize(openedGroups),
+                RelativePosition = placedWindows.PositionFor(UiLayoutSettings.LootBoxesPlacement, size, _ => previousPosition ?? ComputePosition()),
+                Size = size,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
             Chrome = new ElementChromeOptions
@@ -78,7 +81,8 @@ public sealed class LootboxResultsWindowController(
         });
         window.SetContent(content);
         window.Closed += HandleClosed;
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
+        placedWindows.FollowPosition(window, UiLayoutSettings.LootBoxesPlacement, _ => ComputePosition());
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _layers, placedWindows);
         window.Initialize();
         _layers.Add(UiLayer.DynamicHud, window);
         _layers.OpenMenuWindow(window);

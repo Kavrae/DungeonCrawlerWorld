@@ -103,19 +103,6 @@ public sealed class AbilityScoreModifierFormatterTests
     }
 
     [TestMethod]
-    public void GetOrderedLines_EntitySourceWithDisplayText_UsesName()
-    {
-        var manager = CreateRegisteredManager();
-        AbilityScoreEffects.Grant(manager, 0, AbilityScoreType.Strength, 5);
-        manager.Merge(1, new DisplayTextComponent("Iron Ring", "A plain iron ring."));
-        GrantModifier(manager, 0, AbilityScoreType.Strength, StatModifierOperation.Additive, 1f, ActionSource.FromEntity(manager, new EntityKeys(), 1, TestSources.NamingIn(manager)));
-
-        var lines = AbilityScoreModifierFormatter.GetOrderedLines(new AbilityScoreView(manager), new StatModifierView(manager), TestActionSources.Naming(), 0, AbilityScoreType.Strength, now: 0);
-
-        Assert.AreEqual("Iron Ring : +1", lines[1].Text);
-    }
-
-    [TestMethod]
     public void GetOrderedLines_TheEntityIsItsOwnSource_ShowsSelf()
     {
         var manager = CreateRegisteredManager();

@@ -4431,7 +4431,7 @@ would clutter the screen in play live in a UI edit mode, as FFXIV's HUD Layout d
 - **Per-window settings in edit mode:** transparency, size, rotation and a fixed position, each kept per window.
 - **Extra hotbars:** create hotbars not bound to any hotkey -- click-only, for emergency items and actions or a
   player's own menu bars (any slot already holds a menu command, as the sidebar does).
-- Layouts are saved with "Data storage, starting with window locations and sizes" (Global, High). Related: "Window
+- Layouts go in the character's `ui.json`, as the windows' places do (IMPLEMENTATION-NOTES "Window placement"). Related: "Window
   docking / splitters".
 
 ## Global
@@ -4493,22 +4493,13 @@ in one place. Today `Game.csproj` and `Presentation.csproj` both reference the `
   architecture test beside `Game_DoesNotReferenceSpriteFormat` (`Game_DoesNotReferenceXna`, later
   `Presentation_DoesNotReferenceXna`).
 
-#### Data storage, starting with window locations and sizes
+#### Data storage
 
 A save exists, but holds only the seed, the definitions the game created and drafts (IMPLEMENTATION-NOTES "Saves are finished
 copies"); nothing writes the world. World state goes in the same `Current` folder, so it is copied, checked and recovered with
 the rest, and auto-saves during play, and how often, are decided once it is there. A start then goes on from the character's
-newest save ("Game flow", Game: a character is exactly one game). Window layout
-(`WindowRelativePosition`/`WindowCurrentSize`/`WindowDisplay`) is the first concrete use case, and goes in the character's
-`ui.json` beside the grids' views (`UiLayoutSettings`; IMPLEMENTATION-NOTES "User settings") -- every launch starts from whatever `ShellBootstrapper` hardcodes. Once real per-window saved positions exist, a
-manually-dragged window's saved position must always win over `WindowCascadePlacement`'s
-always-cascade-and-clamp default (today's default exists *because* saved positions don't yet) -- keyed
-per logical window/slot, not globally (3 customized comparison columns keep their spots; a 4th still
-falls back to cascade placement).
-
-Treat as the first slice of a general data-storage system (entity/world save state will eventually need
-the same serialize-to-disk mechanism) -- but start narrow; window geometry has no cross-entity
-references to untangle.
+newest save ("Game flow", Game: a character is exactly one game). What is missing today and the order of work are in
+`PLAN-data-storage.md`; each of its stages needs a plan of its own.
 
 **Modded content must degrade gracefully, not corrupt a save.** Once entity/world state (inventory
 items, granted abilities, `IActionActivator`/`Effect` catalog entries) is serialized, a saved `Guid` reference to mod-defined content can go

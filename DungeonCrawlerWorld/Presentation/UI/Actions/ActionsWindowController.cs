@@ -1,5 +1,6 @@
 using Game.World;
 using Microsoft.Xna.Framework;
+using Presentation.Settings;
 using Presentation.UI.Chrome;
 using Presentation.UI.Inventory;
 using UIEngine.Geometry;
@@ -10,7 +11,7 @@ namespace Presentation.UI.Actions;
 
 /// <summary>Owns the player's ActionsWindow: opened and closed by the Actions menu command (BuiltInMenuCommands), from whichever hotkey slot holds it.</summary>
 /// <remarks>
-/// The window is the Inventory window's size and opens where it opens; opened while the Inventory window is open, it
+/// Until the player moves it, the window is the Inventory window's size and opens where it opens by default; opened while the Inventory window is open, it
 /// opens to the left of it instead, so the two never cover each other. Nothing disables it. It and Action Details are actionWindows: a press outside them closes Action Details. Closing it clears what it had selected.
 /// </remarks>
 public sealed class ActionsWindowController(
@@ -20,7 +21,8 @@ public sealed class ActionsWindowController(
     InventoryWindowController inventory,
     ContextMenuController contextMenuController,
     ElementGroup actionWindows,
-    MapViewState mapViewState)
+    MapViewState mapViewState,
+    PlacedWindows placedWindows)
 {
     private WindowLifecycle<ActionsWindow> _windowLifecycle = null!;
     private UiLayerStack _layers = null!;
@@ -53,12 +55,14 @@ public sealed class ActionsWindowController(
         return RectangleClamp.ClampInside(new Vector2(x, inventoryBounds.Top), size, screenSize);
     }
 
+    private Vector2 DefaultPositionOf(Vector2 size) => inventory.PlayerInventoryWindow is { } inventoryWindow
+        ? PositionBeside(inventoryWindow.Rectangle, size, mapWindow.CurrentSize)
+        : InventoryChrome.WindowPosition;
+
     private ActionsWindow CreateActionsWindow()
     {
-        var size = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
-        var position = inventory.PlayerInventoryWindow is { } inventoryWindow
-            ? PositionBeside(inventoryWindow.Rectangle, size, mapWindow.CurrentSize)
-            : InventoryChrome.WindowPosition;
+        var defaultSize = new Vector2(InventoryChrome.WindowWidth, InventoryChrome.WindowHeight);
+        var (position, size) = placedWindows.BoundsFor(UiLayoutSettings.ActionsPlacement, defaultSize, DefaultPositionOf, minimumSize: defaultSize);
 
         var window = elementPoolService.CreateElement<ActionsWindow>(null, new ElementOptions
         {
@@ -67,7 +71,7 @@ public sealed class ActionsWindowController(
             {
                 RelativePosition = position,
                 Size = size,
-                MinimumSize = size,
+                MinimumSize = defaultSize,
                 MaximumSize = mapWindow.CurrentSize,
                 DisplayMode = ElementDisplayMode.Fixed,
             },
@@ -85,7 +89,8 @@ public sealed class ActionsWindowController(
             Content = new ElementContentOptions { ContentColor = WindowPalette.PanelBackgroundColor },
         });
         window.Configure(world.PlayerEntityId);
-        DynamicHudContextMenus.WireCloseContextMenu(window, contextMenuController, _layers);
+        placedWindows.Follow(window, UiLayoutSettings.ActionsPlacement, defaultSize, DefaultPositionOf);
+        DynamicHudContextMenus.WireWindowMenu(window, contextMenuController, _layers, placedWindows);
         return window;
     }
 }
